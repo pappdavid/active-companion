@@ -13,7 +13,7 @@ git clone https://github.com/pappdavid/active-companion.git
 cd active-companion
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-lock.txt
 COMPANION_LLM_DISABLE=1 python -m pytest -q
 COMPANION_LLM_DISABLE=1 python tools/eval.py
 COMPANION_LLM_DISABLE=1 uvicorn companion.server:app --host 127.0.0.1 --port 8734
@@ -28,6 +28,8 @@ curl -X POST http://127.0.0.1:8734/api/utterance \
 ```
 
 The FastAPI server is a single-process, shared-session local lab with no authentication. Keep it on loopback. Do not expose its write API to the public Internet or feed confidential meeting material into an unreviewed endpoint.
+
+`requirements-lock.txt` pins the tested server/test environment; `requirements-server.txt` and `requirements-dev.txt` list the minimal direct dependency sets. CI runs the deterministic suite, scenario evaluation and replay build without provider access.
 
 ## Browser replay
 
@@ -69,4 +71,4 @@ Complexity heuristics selectively request a response, with a minimum interval be
 
 ## Verification
 
-The October 29, 2026 deterministic run passed 16 tests and matched **16/16 authored gold moments across four scenarios**.
+The October 29, 2026 deterministic run passed 18 tests and matched **16/16 authored gold moments across four scenarios**.
