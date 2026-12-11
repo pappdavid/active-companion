@@ -17,6 +17,7 @@ def demo_data(build: str) -> dict:
         pipe = CompanionPipeline(llm=None, use_embeddings=False)
         pipe.ingest_utterances(scenario['utterances'])
         for event in pipe.events:
+            event['question'] = bool(event['card'] and '?' in event['utterance'])
             recorded = scenario.get('recorded_model')
             evidence = event.pop('evidence')
             if recorded and event['card'] and event['card']['at'] == recorded['at']:

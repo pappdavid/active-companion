@@ -38,7 +38,7 @@ python tools/build_demo.py
 python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 ```
 
-Open `http://127.0.0.1:8735`. Choose a fictional scenario and step through its utterances. In **Pilot recap · Meeting memory**, the final question cites the answer given by the prospect at 00:14, even after that passage leaves the intent window. Knowledge bullets name their source notes. `tools/build_demo.py` runs the actual pipeline with model escalation disabled. `release.json` identifies the source commit. Publish only `demo-dist/` when hosting this replay.
+Open `http://127.0.0.1:8735`. Choose a fictional scenario, then step through its utterances or select **Jump to a scripted question** to see its card and the preceding conversation. In **Pilot recap · Meeting memory**, the final question cites the answer given by the prospect at 00:14, even after that passage leaves the intent window. Knowledge bullets name their source notes. `tools/build_demo.py` runs the actual pipeline with model escalation disabled. `release.json` identifies the source commit. Publish only `demo-dist/` when hosting this replay.
 
 ## How it works
 

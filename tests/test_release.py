@@ -81,6 +81,19 @@ def test_recorded_model_response_keeps_the_cited_transcript_bullet(monkeypatch):
     }
 
 
+def test_replay_question_picker_targets_cards_at_the_question_utterance():
+    from tools.build_demo import demo_data, render_demo
+
+    data = demo_data('questions')
+    pilot = next(s for s in data['scenarios'] if s['name'] == 'pilot_recap')
+    assert [i for i, event in enumerate(pilot['events'], 1) if event['question']] == [4]
+    question = pilot['events'][3]
+    assert question['card']['trigger_excerpt'] == question['utterance']
+    sales = next(s for s in data['scenarios'] if s['name'] == 'sales_negotiation')
+    assert [i for i, event in enumerate(sales['events'], 1) if event['question']] == [3, 5, 9]
+    assert '<select id="question">' in render_demo(data)
+
+
 def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):
     from companion import llm
     monkeypatch.setattr(llm, 'chat', lambda *args: '{"bullets":[{"text":"An invented claim", "cite":"[Not in evidence]"}],"gap":null}')
