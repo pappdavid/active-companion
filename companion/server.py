@@ -100,7 +100,7 @@ def ui():
 <style>
  body{background:#0e1117;color:#e6e6e6;font-family:system-ui,sans-serif;padding:24px}
  #cards .card{border-radius:14px;padding:18px 20px;background:#161b26;
-   border-left:5px solid var(--accent);max-width:640px;margin-bottom:12px}
+   border-left:5px solid var(--accent);max-width:640px;margin-bottom:12px;overflow-wrap:anywhere}
  h2{margin:0 0 6px;font-size:1.05rem}
  .bullet{background:#1d2433;border-radius:8px;padding:8px 12px;margin:8px 0}
  .src{color:#7a8699;font-size:.75rem;margin-top:3px}
