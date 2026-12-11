@@ -15,6 +15,7 @@ _pipe = CompanionPipeline()
 _t = [0.0]   # synthetic meeting clock; each utterance advances it
 _state = {"cards": [], "latest": None}
 _queue: asyncio.Queue = asyncio.Queue()
+_ingest_lock = asyncio.Lock()
 
 
 class Utterance(BaseModel):
@@ -35,20 +36,20 @@ async def utterance(payload: Utterance):
     Runs the full pipeline (classify -> retrieve -> optional LLM escalation),
     off the event loop so a slow LLM call never stalls the SSE stream.
     """
-    text = payload.text
-    speaker = payload.speaker
-    start = _t[0]
-    end = start + max(1.5, len(text) / 15.0)
-    _t[0] = end
-    before = len(_pipe.cards)
-    await asyncio.to_thread(
-        _pipe.ingest_utterances,
-        [{"speaker": speaker, "text": text, "start": start, "end": end}])
-    card = _pipe.cards[-1] if len(_pipe.cards) > before else None
-    if card is not None:
-        _state["cards"].append(card)
-        _state["latest"] = card
-    await _queue.put(card)
+    async with _ingest_lock:
+        text = payload.text
+        start = _t[0]
+        end = start + max(1.5, len(text) / 15.0)
+        _t[0] = end
+        before = len(_pipe.cards)
+        await asyncio.to_thread(
+            _pipe.ingest_utterances,
+            [{"speaker": payload.speaker, "text": text, "start": start, "end": end}])
+        card = _pipe.cards[-1] if len(_pipe.cards) > before else None
+        if card is not None:
+            _state["cards"].append(card)
+            _state["latest"] = card
+        await _queue.put(card)
     return {"intent": card.get("intent") if card else None, "card": card}
 
 

@@ -1,6 +1,6 @@
 # Active Companion
 
-A transcript-driven meeting-assistant lab by David Papp. It detects useful moments in a sliding conversation window and produces cards from retrieved knowledge. Complex questions can use an optional local model; failures retain retrieval cards.
+A transcript-driven meeting assistant by David Papp. It detects useful moments in a sliding conversation window and produces evidence cards from knowledge notes and earlier utterances. Each utterance is indexed with its speaker and start time for future moments. Complex questions can use an optional local model. If the model fails, the retrieval card stays.
 
 [Hosted scripted replay](https://active-companion-replay.vercel.app) · [Portfolio](https://davidpapp.dev) · MIT-licensed, see [LICENSE](LICENSE).
 
@@ -38,7 +38,7 @@ python tools/build_demo.py
 python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 ```
 
-Open `http://127.0.0.1:8735`. Choose a fictional scenario and step through its utterances. `tools/build_demo.py` runs the actual pipeline with model escalation disabled; the static page displays that output without microphone access, uploads, network inference or shared session state. `release.json` identifies the source commit. Publish only `demo-dist/` when hosting this replay.
+Open `http://127.0.0.1:8735`. Choose a fictional scenario and step through its utterances. In **Pilot recap · Meeting memory**, the final question cites the answer given by the prospect at 00:14, even after that passage leaves the intent window. Knowledge bullets name their source notes. `tools/build_demo.py` runs the actual pipeline with model escalation disabled. `release.json` identifies the source commit. Publish only `demo-dist/` when hosting this replay.
 
 ## How it works
 
@@ -46,7 +46,7 @@ Open `http://127.0.0.1:8735`. Choose a fictional scenario and step through its u
 supplied transcript / optional WAV transcription
   → 30-second sliding window
   → heuristic intent classification
-  → local TF-IDF retrieval
+  → local TF-IDF retrieval over knowledge and earlier utterances
   → evidence cards
   → optional local-model escalation, with retrieval fallback
 ```
@@ -54,10 +54,10 @@ supplied transcript / optional WAV transcription
 | Path | Responsibility |
 | --- | --- |
 | `companion/context.py`, `intents.py` | Context window and moment detection |
-| `companion/knowledge.py`, `cards.py` | Markdown/PDF chunking, retrieval and snippets |
+| `companion/knowledge.py`, `cards.py` | Knowledge and transcript indexing, retrieval and snippets |
 | `companion/llm.py`, `pipeline.py` | Complexity gate, cited output parsing and fallback |
 | `companion/server.py` | Local FastAPI UI, state, utterance API and SSE |
-| `scenarios/`, `knowledge/` | Four scripted scenarios and bundled sample knowledge |
+| `scenarios/`, `knowledge/` | Five scripted scenarios and bundled sample knowledge |
 | `tools/eval.py`, `tests/` | Regression harness and deterministic tests |
 | `demo/`, `tools/build_demo.py` | Static browser replay and build tool |
 
@@ -71,4 +71,4 @@ Complexity heuristics selectively request a response, with a minimum interval be
 
 ## Verification
 
-The October 29, 2026 deterministic run passed 18 tests and matched **16/16 authored gold moments across four scenarios**.
+CI requires all **17 gold moments across five scenarios**, including the exact transcript passage cited in Pilot recap.

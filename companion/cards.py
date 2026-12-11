@@ -33,12 +33,16 @@ def compose_card(intent: str, evidence: list[dict],
     """Build the generative-UI card payload for the current moment.
 
     Headline from the template, bullet snippets extracted from the top
-    retrieved knowledge chunks, plus the triggering utterance excerpt.
+    retrieved transcript and knowledge chunks, plus the triggering utterance excerpt.
     """
     tpl = CARD_TEMPLATES[intent]
     candidates = []
+    bullets = []
     query_toks = set(re.findall(r"\w{4,}", (trigger_excerpt or "").lower()))
-    for ev in evidence[:3]:
+    for ev in evidence:
+        if ev.get("source") == "transcript":
+            bullets.append({"source": "transcript", "title": ev["title"], "text": ev["text"]})
+            continue
         for s in _sentences(ev["text"]):
             if intent == 'next_steps' and not re.search(
                     r'\b(next steps?|follow[- ]?up|action items?|send (?:a |the )?(?:quote|contract))\b',
@@ -49,15 +53,14 @@ def compose_card(intent: str, evidence: list[dict],
                 "source": "knowledge", "title": ev["title"], "text": s}))
     ranked = sorted(candidates, key=lambda item: item[0], reverse=True)
     relevant = [item for item in ranked if item[0] > 0]
-    bullets = []
     seen = set()
     for _, bullet in relevant or ranked:
+        if len(bullets) >= 5:
+            break
         key = (bullet['title'], bullet['text'])
         if key not in seen:
             bullets.append(bullet)
             seen.add(key)
-        if len(bullets) == 5:
-            break
     result = {
         "intent": intent,
         "title": tpl["title"],

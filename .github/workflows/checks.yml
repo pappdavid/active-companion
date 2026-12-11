@@ -16,5 +16,6 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-lock.txt
       - run: python -m pytest -q
-      - run: python tools/eval.py
+      - name: Match every gold moment and required transcript citation
+        run: python tools/eval.py --require-all
       - run: python tools/build_demo.py

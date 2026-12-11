@@ -8,7 +8,7 @@ AUDIO_DIR = SCENARIO_DIR / "audio"
 ARTIFACT_DIR = ROOT / "artifacts"
 
 WINDOW_SECONDS = 30          # sliding conversation-context window
-TOP_K = 3                    # retrieval chunks per card
+TOP_K = 3                    # knowledge chunks per card
 CONFIDENCE_FLOOR = 1.2       # classifier fires only above this score
 RECENT_UTTERANCES = 2        # tail used for recency weighting
 

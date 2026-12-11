@@ -4,7 +4,10 @@ numpy TF-IDF + cosine by default; auto-upgrades to sentence-transformers
 embeddings when installed.
 """
 import re
+from collections import Counter, defaultdict
 from dataclasses import dataclass, asdict
+from functools import cache
+from math import log, sqrt
 from pathlib import Path
 
 from companion import config
@@ -83,9 +86,10 @@ class KnowledgeIndex:
         return self._model or None
 
     # ---- TF-IDF ----------------------------------------------------
-    def _tokenize(self, text: str) -> list[str]:
+    @classmethod
+    def _tokenize(cls, text: str) -> list[str]:
         return [w for w in re.findall(r"[a-z0-9$%]+", text.lower())
-                if w not in self._STOP]
+                if w not in cls._STOP]
 
     def _fit_tfidf(self, texts: list[str]):
         import numpy as np
@@ -166,3 +170,42 @@ class KnowledgeIndex:
             d["score"] = round(float(scores[idx]), 4)
             out.append(d)
         return out
+
+
+class TranscriptIndex:
+    """Meeting-local TF-IDF index that adds postings for each utterance."""
+
+    def __init__(self):
+        self._utterances = []
+        self._postings = defaultdict(list)
+
+    def add(self, speaker: str, start: float, text: str):
+        minutes, seconds = divmod(int(start), 60)
+        title = f"Transcript · {speaker} · {minutes:02d}:{seconds:02d}"
+        tokens = Counter(KnowledgeIndex._tokenize(text))
+        idx = len(self._utterances)
+        self._utterances.append(({
+            "source": "transcript", "title": title, "speaker": speaker,
+            "start": start, "text": text,
+        }, tokens))
+        for token in tokens:
+            self._postings[token].append(idx)
+
+    def search(self, query: str, k: int = 1) -> list[dict]:
+        terms = Counter(token for token in KnowledgeIndex._tokenize(query)
+                        if len(token) > 1 and token not in {"what", "how", "why", "where", "which", "when", "who"})
+        candidates = {idx for token in terms for idx in self._postings.get(token, ())}
+
+        @cache
+        def weight(token):
+            return log((1 + len(self._utterances)) / (1 + len(self._postings[token]))) + 1
+
+        def score(idx):
+            _, tokens = self._utterances[idx]
+            dot = sum(terms[token] * count * weight(token) ** 2
+                      for token, count in tokens.items())
+            norm = sqrt(sum((count * weight(token)) ** 2 for token, count in tokens.items()))
+            return dot / norm  # query norm is constant across candidates
+
+        order = sorted(candidates, key=lambda idx: (score(idx), idx), reverse=True)
+        return [self._utterances[idx][0] for idx in order[:k]]

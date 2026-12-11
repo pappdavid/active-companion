@@ -3,7 +3,7 @@
 When the retrieval-only card is not enough (multi-part questions, synthesis,
 "what should I say" moments), the pipeline escalates the moment to a free,
 OpenAI-compatible endpoint (default: the host's local model proxy). Answers
-are STRICTLY grounded in retrieved knowledge chunks — the prompt forbids
+are STRICTLY grounded in retrieved sources — the prompt forbids
 invented facts, every bullet must carry a citation to its evidence title,
 and anything unanswerable must be declared in `gap` instead of guessed.
 
@@ -150,7 +150,7 @@ def parse_answer(text: str) -> dict | None:
 def build_messages(window_text: str, trigger_excerpt: str,
                    evidence: list[dict]) -> list[dict]:
     ev_blocks = []
-    for i, ev in enumerate(evidence[: config.TOP_K]):
+    for ev in evidence:
         ev_blocks.append(f"[{ev['title']}]\n{ev['text']}")
     user = (
         f"The customer/partner just said: \"{trigger_excerpt}\"\n\n"
@@ -172,7 +172,7 @@ def generate_answer(window_text: str, trigger_excerpt: str,
         txt = chat(build_messages(window_text, trigger_excerpt, evidence), cfg)
         answer = parse_answer(txt)
         if answer is not None:
-            titles = {ev['title'].strip() for ev in evidence[:config.TOP_K]}
+            titles = {ev['title'].strip() for ev in evidence}
             answer['bullets'] = [b for b in answer['bullets']
                                  if b['cite'].strip('[] ').strip() in titles]
             if not answer['bullets']:

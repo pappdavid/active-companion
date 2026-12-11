@@ -21,18 +21,22 @@ def evaluate(scenario_dir=None, llm_cfg=None):
     results = {}
     for sc_path in sorted((scenario_dir or config.SCENARIO_DIR).glob("*.json")):
         sc = json.loads(sc_path.read_text())
-        pipe = CompanionPipeline(llm=llm_cfg or None)
+        pipe = CompanionPipeline(llm=llm_cfg or None, use_embeddings=False)
         pipe.ingest_utterances(sc["utterances"])
         hits = 0
+        missed_evidence = []
         max_latency = 0.0
         for g in sc["gold"]:
             matched = [c for c in pipe.cards
                        if c["intent"] == g["intent"]
-                       and g["t"] - GOLD_TOLERANCE[0] <= c["at"] <= g["t"] + GOLD_TOLERANCE[1]]
+                       and g["t"] - GOLD_TOLERANCE[0] <= c["at"] <= g["t"] + GOLD_TOLERANCE[1]
+                       and ("evidence" not in g or g["evidence"] in c["bullets"])]
             if matched:
                 hits += 1
                 lat = min(max(c["at"] - g["t"], 0) for c in matched)
                 max_latency = max(max_latency, lat)
+            elif "evidence" in g:
+                missed_evidence.append(g["evidence"]["title"])
         n = len(sc["gold"])
         entry = {
             "gold_hits": hits,
@@ -41,6 +45,8 @@ def evaluate(scenario_dir=None, llm_cfg=None):
             "max_latency_s": round(max_latency, 2),
             "cards": [(c["intent"], c["at"]) for c in pipe.cards],
         }
+        if missed_evidence:
+            entry["missed_evidence"] = missed_evidence
         if llm_cfg is not None:
             esc = [c for c in pipe.cards if c.get("llm")]
             ok = [c for c in esc if c["llm"]["status"] == "ok"]
@@ -66,6 +72,10 @@ if __name__ == "__main__":
               "lat", r["max_latency_s"], "cards:", r["cards"])
         if "llm" in r:
             print("   llm:", r["llm"])
+        if "missed_evidence" in r:
+            print("   missing citations:", ", ".join(r["missed_evidence"]))
         th += r["gold_hits"]; tt += r["gold_total"]
     print(f"OVERALL {th}/{tt} = {th/tt:.0%}" + ("  [live LLM lane]" if live_llm else ""))
-    sys.exit(0 if tt and th / tt >= 0.8 else 1)
+    minimum = 1.0 if "--require-all" in sys.argv else 0.8
+    missing = any(r.get("missed_evidence") for r in res.values())
+    sys.exit(0 if tt and th / tt >= minimum and not missing else 1)

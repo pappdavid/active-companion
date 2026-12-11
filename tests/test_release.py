@@ -14,6 +14,25 @@ def test_http_rejects_malformed_utterances_without_mutating_state():
     assert client.get('/api/state').json() == before
 
 
+def test_http_cards_cite_previously_submitted_utterances(monkeypatch):
+    import asyncio
+    from companion import server
+    from companion.pipeline import CompanionPipeline
+
+    monkeypatch.setattr(server, '_pipe', CompanionPipeline(llm=None, use_embeddings=False))
+    monkeypatch.setattr(server, '_state', {'cards': [], 'latest': None})
+    monkeypatch.setattr(server, '_t', [0.0])
+    monkeypatch.setattr(server, '_queue', asyncio.Queue())
+    with TestClient(app) as client:
+        passage = 'Our agreed pilot length is six weeks.'
+        first = client.post('/api/utterance', json={'text': passage, 'speaker': 'Dana'})
+        assert first.json()['card'] is None
+        reply = client.post('/api/utterance', json={'text': 'Before next steps, what pilot length did we agree on?'})
+        card = reply.json()['card']
+        assert {'source': 'transcript', 'title': 'Transcript · Dana · 00:00', 'text': passage} in card['bullets']
+        assert client.get('/api/state').json()['latest'] == card
+
+
 def test_card_artifacts_escape_transcript_and_evidence():
     attack = '<img src=x onerror=alert(1)>'
     result = render_card_html({'title': attack, 'accent': 'blue', 'mode': 'retrieval',
@@ -31,9 +50,12 @@ def test_browser_demo_is_derived_from_real_pipeline_without_providers(monkeypatc
     from tools.build_demo import demo_data, render_demo
     data = demo_data('test-build')
     assert data['build'] == 'test-build'
-    assert len(data['scenarios']) == 4
+    assert len(data['scenarios']) == 5
     sales = next(s for s in data['scenarios'] if s['name'] == 'sales_negotiation')
     assert sales['events'][2]['card']['intent'] == 'pricing'
+    assert {b['source'] for b in sales['events'][3]['card']['bullets']} == {'transcript', 'knowledge'}
+    pilot = next(s for s in data['scenarios'] if s['name'] == 'pilot_recap')
+    assert pilot['gold'][0]['evidence'] in pilot['events'][-1]['card']['bullets']
     assert all(e['card']['mode'] == 'retrieval' for s in data['scenarios'] for e in s['events'] if e['card'])
     data['scenarios'][0]['events'][0]['utterance'] = '</script><img src=x onerror=alert(1)>'
     html = render_demo(data)

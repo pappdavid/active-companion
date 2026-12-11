@@ -44,6 +44,18 @@
     ]
    ]
   },
+  "pilot_recap": {
+   "gold_hits": 1,
+   "gold_total": 1,
+   "hit_rate": 1.0,
+   "max_latency_s": 0.0,
+   "cards": [
+    [
+     "next_steps",
+     70
+    ]
+   ]
+  },
   "sales_negotiation": {
    "gold_hits": 4,
    "gold_total": 4,
@@ -161,7 +173,7 @@
    ]
   }
  },
- "overall_gold_hits": "16/16",
+ "overall_gold_hits": "17/17",
  "hit_rate": 1.0,
  "max_card_latency_s": 3.0,
  "mode": "scenario JSON utterances via pipeline.ingest_utterances (no audio deps)"

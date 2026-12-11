@@ -5,23 +5,21 @@ as too intricate for canned bullets are escalated to the grounded LLM lane
 (free local endpoint). LLM answers replace the bullets ONLY when they come
 back valid and cited; any failure silently keeps the retrieval card.
 """
-import json
-import time
-
 from companion import config
 from companion import llm as llm_lane
 from companion.cards import compose_card
 from companion.context import SlidingWindow
 from companion.intents import IntentClassifier
-from companion.knowledge import KnowledgeIndex
+from companion.knowledge import KnowledgeIndex, TranscriptIndex
 
 
 class CompanionPipeline:
-    def __init__(self, llm="auto"):
+    def __init__(self, llm="auto", *, use_embeddings=None):
         """llm: "auto" resolves from env/config (default), dict forces a
         specific endpoint config, anything falsy disables escalation."""
-        self.index = KnowledgeIndex()
-        n = self.index.load_dir()
+        self.index = KnowledgeIndex(use_embeddings=use_embeddings)
+        self.index.load_dir()
+        self.transcript = TranscriptIndex()
         self.classifier = IntentClassifier(self.index)
         self.window = SlidingWindow()
         self.cards: list[dict] = []
@@ -35,21 +33,24 @@ class CompanionPipeline:
         Works identically for WAV-transcribed or scenario-JSON utterances.
         """
         for utt in utts:
-            t0 = utt["end"]
-            self.window.add(utt["speaker"], utt["text"], utt["start"], utt["end"])
+            speaker, text, start, end = (utt[key] for key in ("speaker", "text", "start", "end"))
+            self.window.add(speaker, text, start, end)
             recent = " ".join(u.text for u in self.window.utterances[-config.RECENT_UTTERANCES:])
-            intent, scores = self.classifier.classify(self.window.text(), recent)
-            if intent is None:
-                self.events.append({"utterance": utt["text"], "intent": None, "card": None})
-                continue
-            hits = self.index.search(self.window.text())
-            card = compose_card(intent, hits, trigger_excerpt=utt["text"])
-            card["at"] = round(t0, 2)
-            if not self._escalate(card, utt["text"], hits, t0):
-                card.setdefault("mode", "retrieval")
-            self.cards.append(card)
-            self.events.append({"utterance": utt["text"], "intent": intent,
-                                "card": card})
+            intent, _ = self.classifier.classify(self.window.text(), recent)
+            card = None
+            hits = []
+            if intent is not None:
+                passages = self.transcript.search(text)
+                hits = passages + self.index.search(self.window.text())
+                card = compose_card(intent, hits, trigger_excerpt=text)
+                card["at"] = round(end, 2)
+                if not self._escalate(card, text, hits, end):
+                    card.setdefault("mode", "retrieval")
+                self.cards.append(card)
+            self.transcript.add(speaker, start, text)
+            self.events.append({"utterance": text, "speaker": speaker,
+                                "start": start, "intent": intent, "card": card,
+                                "evidence": [{"title": hit["title"]} for hit in hits]})
         return self.cards
 
     def _escalate(self, card: dict, trigger_text: str,
@@ -76,10 +77,14 @@ class CompanionPipeline:
             card["mode"] = "retrieval"
             return False
         card["llm"]["status"] = "ok"
-        card["bullets"] = [
-            {"source": f"llm:{b['cite']}", "title": b["cite"], "text": b["text"]}
-            for b in answer["bullets"]
-        ]
+        transcript_titles = {hit["title"] for hit in hits if hit.get("source") == "transcript"}
+        card["bullets"] = []
+        for b in answer["bullets"]:
+            title = b["cite"].strip("[] ").strip()
+            if title in transcript_titles:
+                card["bullets"].append({"source": "transcript", "title": title, "text": b["text"]})
+            else:
+                card["bullets"].append({"source": f"llm:{b['cite']}", "title": b["cite"], "text": b["text"]})
         if answer.get("gap"):
             card["gap"] = answer["gap"]
         return True

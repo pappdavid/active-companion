@@ -13,7 +13,7 @@ def demo_data(build: str) -> dict:
     scenarios = []
     for path in sorted(config.SCENARIO_DIR.glob('*.json')):
         scenario = json.loads(path.read_text())
-        pipe = CompanionPipeline(llm=None)
+        pipe = CompanionPipeline(llm=None, use_embeddings=False)
         pipe.ingest_utterances(scenario['utterances'])
         scenarios.append({'name': scenario['name'], 'events': pipe.events,
                           'gold': scenario['gold']})

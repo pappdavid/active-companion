@@ -1,4 +1,5 @@
 """Unit tests for Active Companion (no audio deps needed)."""
+import json
 import os
 import sys
 from pathlib import Path
@@ -68,6 +69,35 @@ def test_eval_hit_rate_above_bar():
     th = sum(r["gold_hits"] for r in res.values())
     tt = sum(r["gold_total"] for r in res.values())
     assert tt > 0 and th / tt >= 0.8
+
+
+def test_pilot_recap_cites_an_earlier_utterance_outside_the_window():
+    scenario = json.loads((config.SCENARIO_DIR / "pilot_recap.json").read_text())
+    earlier = scenario["utterances"][:-1]
+    question = scenario["utterances"][-1]
+    passage = scenario["gold"][0]["evidence"]
+    pipe = CompanionPipeline(llm=None, use_embeddings=False)
+    assert pipe.ingest_utterances(earlier) == []
+    assert pipe.transcript.search("warehouse")[0] == {
+        **passage, "speaker": "prospect", "start": 14,
+    }
+    card, = pipe.ingest_utterances([question])
+    assert passage in card["bullets"]
+    assert passage["text"] not in pipe.window.text()
+    assert all(b["text"] != question["text"] for b in card["bullets"])
+    assert pipe.transcript.search("next steps")[0]["text"] == question["text"]
+
+
+def test_eval_requires_the_gold_transcript_passage(tmp_path):
+    from tools.eval import evaluate
+
+    assert evaluate()["pilot_recap"]["gold_hits"] == 1
+    scenario = json.loads((config.SCENARIO_DIR / "pilot_recap.json").read_text())
+    scenario["gold"][0]["evidence"]["title"] = "Transcript · prospect · 00:64"
+    (tmp_path / "pilot_recap.json").write_text(json.dumps(scenario))
+    result = evaluate(tmp_path)["pilot_recap"]
+    assert result["gold_hits"] == 0
+    assert result["missed_evidence"] == ["Transcript · prospect · 00:64"]
 
 
 def test_needs_llm_gate():
