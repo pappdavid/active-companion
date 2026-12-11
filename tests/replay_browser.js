@@ -24,7 +24,7 @@ async (page) => {
         await page.goto(url);
         const scenario = page.getByLabel('Choose a conversation');
         const question = page.getByLabel('Jump to a scripted question');
-        const ready = page.getByText('Ready to replay. All data is fictional.');
+        const ready = page.getByRole('status').filter({hasText: 'Ready to replay.'});
         const restart = page.getByRole('button', {name: 'Restart'});
         const trace = [];
         for (const name of await scenario.locator('option').evaluateAll(options => options.map(o => o.value))) {
@@ -45,7 +45,7 @@ async (page) => {
         }
         for (const [name, title, passage] of [
           ['pilot_recap', 'Transcript · prospect · 00:14', 'six weeks'],
-          ['support_escalation', 'Transcript · agent · 00:38', 'Priya Patel'],
+          ['support_escalation', 'Transcript · support rep · 00:38', 'Priya Patel'],
         ]) {
           await scenario.selectOption(name);
           await ready.waitFor();

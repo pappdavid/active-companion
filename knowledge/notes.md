@@ -5,7 +5,7 @@
 - Contact: Dana Reyes, VP Operations, dana.reyes@acme.example
 - Current vendor: RivalHQ, contract renews in March; paying $42/seat/month.
 - Pain: reporting exports take 2 days; wants API + webhook integrations.
-- Security review required: SSO (SAML), SOC2 report available on request.
+- Security assessment required: SSO (SAML), SOC2 report available on request.
 - Pricing anchor: we offer $29/seat/month annual, $35 monthly. Volume discount at 200+ seats.
 
 ## Objection handling playbook
@@ -26,4 +26,4 @@
 - Dana Reyes — VP Operations, ACME Corp (economic buyer)
 - Marcus Chen — Solutions Engineer, our side (technical deep-dives)
 - Priya Patel — Customer Success Manager, our side (onboarding, escalations)
-- Tom Okafor — Security lead, ACME Corp (runs the security review)
+- Tom Okafor — Security lead, ACME Corp (leads the security assessment)

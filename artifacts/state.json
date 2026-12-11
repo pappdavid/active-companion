@@ -122,7 +122,7 @@
    }
   },
   {
-   "utterance": "Who is from your team should review our security questionnaire? Who is the technical contact?",
+   "utterance": "Who on your team handles our security questionnaire? Who is the technical contact?",
    "intent": "contact_lookup",
    "card": {
     "intent": "contact_lookup",
@@ -132,21 +132,21 @@
      {
       "source": "knowledge",
       "title": "Who's who",
-      "text": "Tom Okafor \u2014 Security lead, ACME Corp (runs the security review)"
+      "text": "Marcus Chen \u2014 Solutions Engineer, our side (technical deep-dives)"
      },
      {
       "source": "knowledge",
       "title": "Who's who",
-      "text": "Marcus Chen \u2014 Solutions Engineer, our side (technical deep-dives)"
+      "text": "Tom Okafor \u2014 Security lead, ACME Corp (leads the security assessment)"
      }
     ],
-    "trigger_excerpt": "Who is from your team should review our security questionnaire? Who is the technical contact?",
+    "trigger_excerpt": "Who on your team handles our security questionnaire? Who is the technical contact?",
     "at": 49.0,
     "mode": "retrieval"
    }
   },
   {
-   "utterance": "Marcus Chen our solutions engineer will handle the review.",
+   "utterance": "Marcus Chen, our solutions engineer, will handle the questionnaire.",
    "intent": "contact_lookup",
    "card": {
     "intent": "contact_lookup",
@@ -156,20 +156,15 @@
      {
       "source": "transcript",
       "title": "Transcript \u00b7 engineer \u00b7 00:44",
-      "text": "Who is from your team should review our security questionnaire? Who is the technical contact?"
+      "text": "Who on your team handles our security questionnaire? Who is the technical contact?"
      },
      {
       "source": "knowledge",
       "title": "Who's who",
       "text": "Marcus Chen \u2014 Solutions Engineer, our side (technical deep-dives)"
-     },
-     {
-      "source": "knowledge",
-      "title": "Who's who",
-      "text": "Tom Okafor \u2014 Security lead, ACME Corp (runs the security review)"
      }
     ],
-    "trigger_excerpt": "Marcus Chen our solutions engineer will handle the review.",
+    "trigger_excerpt": "Marcus Chen, our solutions engineer, will handle the questionnaire.",
     "at": 52.5,
     "mode": "retrieval"
    }

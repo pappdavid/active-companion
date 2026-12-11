@@ -60,7 +60,7 @@ supplied transcript / optional WAV transcription
 | `companion/llm.py`, `pipeline.py` | Complexity gate, cited output parsing and fallback |
 | `companion/server.py` | Local FastAPI UI, state, utterance API and SSE |
 | `scenarios/`, `knowledge/` | Five scripted scenarios and bundled sample knowledge |
-| `tools/eval.py`, `tests/` | Regression harness and deterministic tests |
+| `tools/eval.py`, `tests/` | Scenario evaluation and deterministic tests |
 | `demo/`, `tools/build_demo.py` | Static browser replay and build tool |
 
 The baseline uses NumPy TF-IDF and cosine similarity. Installing `sentence-transformers` enables MiniLM embeddings and may download model weights. PDF extraction uses the optional `pypdf` package. WAV transcription uses the optional `faster-whisper` package and model weights.
@@ -73,6 +73,6 @@ Complexity heuristics selectively request a response, with a minimum interval be
 
 The final Pilot recap card shows a **Recorded model response**. The replay runs the saved response through the same citation filter as the live model lane. It shows the kept bullet with its transcript source and explains why each other bullet was dropped.
 
-## Verification
+## Scenario evaluation
 
-CI requires all **17 gold moments across five scenarios**, including the exact transcript passages cited in Pilot recap and Support.
+CI requires all **17 expected moments across five scenarios**, including the exact transcript passages cited in Pilot recap and Support. Run `COMPANION_LLM_DISABLE=1 python tools/eval.py --require-all` to evaluate the scenarios locally.

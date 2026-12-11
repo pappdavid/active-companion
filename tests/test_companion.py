@@ -132,8 +132,7 @@ def test_parse_answer_validation():
                           '{"bullets": [{"text": "Annual is cheaper.", "cite": "Notes"}],'
                           ' "gap": "No info on support SLA."}\n```\nDone.')
     assert fenced and fenced["gap"] == "No info on support SLA."
-    # uncited claims must be dropped, not kept
-    assert parse_answer('{"bullets": [{"text": "claim without cite"}]}') is None
+    assert parse_answer('{"bullets": [{"text": "Weekend staffing is included."}]}') is None
     # prose garbage -> unusable -> None
     assert parse_answer("The model rambled in plain prose instead.") is None
     assert parse_answer("") is None

@@ -27,9 +27,9 @@
 </div>
 <p class="lead" style="font-size:13px">Sample sources include different accounts and conflicting terms, so each card names where its excerpt came from.</p>
 <p id="status" role="status" class="signal"></p>
-<div class="notes"><section><h2>What you’re seeing</h2><p>Five scripted scenarios, a 30-second intent window, and TF-IDF retrieval over earlier utterances and fictional knowledge notes. <span id="delivery-description">The Python pipeline generates the cards at build time.</span></p></section><section><h2>What runs locally</h2><p>FastAPI also accepts typed utterances. WAV transcription and local-model escalation are optional.</p></section><section><h2>Source</h2><p>The scripted gold moments double as regression checks. The MIT-licensed source, tests and setup instructions are on GitHub.</p></section></div>
+<div class="notes"><section><h2>Retrieval</h2><p>The assistant detects intent in a 30-second window and searches earlier utterances and fictional knowledge notes. <span id="delivery-description">The Python pipeline generates the cards at build time.</span></p></section><section><h2>Live session</h2><p>FastAPI accepts transcript utterances and streams evidence cards. The assistant also supports WAV transcription and a local model.</p></section><section><h2>Source</h2><p>The repository includes the MIT-licensed Python source, scripted conversations and setup instructions.</p></section></div>
 </main>
-<footer><span>Designed & built by David Papp</span><span><a href="https://github.com/pappdavid/active-companion">Source &amp; README ↗</a> · Build <code id="build"></code></span></footer>
+<footer><span><a href="https://github.com/pappdavid/active-companion">Source &amp; README ↗</a> · Build <code id="build"></code></span></footer>
 <script id="trace-data" type="application/json">__TRACE_JSON__</script>
 <script>
 'use strict';
@@ -67,7 +67,7 @@ function restart(){
  const c=element('div','empty','');
  c.append(element('strong','','Evidence, when it helps.'),element('p','','Cards appear when the pipeline detects a useful intent. Each snippet names its source.'));
  cards.replaceChildren(c);
- status.textContent='Ready to replay. All data is fictional.';
+ status.textContent='Ready to replay.';
  update();
 }
 function recordedResponse(response){
@@ -150,7 +150,7 @@ function chooseScenario(){
  stream.addEventListener('done',()=>{
   if(source!==stream)return;
   close();
-  if(position===0)status.textContent='Ready to replay. All data is fictional.';
+  if(position===0)status.textContent='Ready to replay.';
   else if(position===selected.events.length)status.textContent+=' Conversation complete. Restart or choose another scenario.';
  });
  stream.onerror=()=>{

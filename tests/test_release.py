@@ -1,4 +1,4 @@
-"""Release regressions for user-controlled text and a provider-free demo."""
+"""HTTP, evidence card and replay tests."""
 import asyncio
 import json
 import os
@@ -128,14 +128,14 @@ def test_recorded_model_response_keeps_the_cited_transcript_bullet(monkeypatch):
     scenario = json.loads((config.SCENARIO_DIR / 'pilot_recap.json').read_text())
     response = scenario['recorded_model']['response']
     response['bullets'][0]['text'] += '  '
-    response['bullets'].append({'text': 'A second unsupported claim.', 'cite': 'Unretrieved note'})
+    response['bullets'].append({'text': 'The pilot includes weekend staffing.', 'cite': 'Unretrieved note'})
     recorded, = [e['recorded_model'] for e in replay_events(scenario) if 'recorded_model' in e]
     assert recorded == {
         'kept': [{'text': 'The agreed pilot length is six weeks.',
                   'title': 'Transcript · prospect · 00:14'}],
         'dropped': [
             {'text': 'The pilot will run in the North warehouse.', 'reason': 'No retrieved source cited'},
-            {'text': 'A second unsupported claim.', 'reason': 'No retrieved source cited'},
+            {'text': 'The pilot includes weekend staffing.', 'reason': 'No retrieved source cited'},
         ],
     }
 
@@ -153,7 +153,7 @@ def test_replay_question_picker_targets_cards_at_the_question_utterance():
     support = next(s for s in data['scenarios'] if s['name'] == 'support_escalation')
     earlier, follow_up = support['events'][-2:]
     assert follow_up['question']
-    assert {'source': 'transcript', 'title': 'Transcript · agent · 00:38',
+    assert {'source': 'transcript', 'title': 'Transcript · support rep · 00:38',
             'text': earlier['utterance']} in follow_up['card']['bullets']
 
 
@@ -213,7 +213,7 @@ def test_demo_build_writes_an_sse_landing_page_and_offline_replay(tmp_path, monk
 
 def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):
     from companion import llm
-    monkeypatch.setattr(llm, 'chat', lambda *args: '{"bullets":[{"text":"An invented claim", "cite":"[Not in evidence]"}],"gap":null}')
+    monkeypatch.setattr(llm, 'chat', lambda *args: '{"bullets":[{"text":"Weekend staffing is included.", "cite":"[Not in evidence]"}],"gap":null}')
     result, _ = llm.generate_answer('context', 'question', [{'title': 'Known source', 'text': 'Actual source'}], {})
     assert result is None
 
