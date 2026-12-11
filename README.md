@@ -69,6 +69,8 @@ Keep `COMPANION_LLM_DISABLE=1` for deterministic, provider-free use. Otherwise t
 
 Complexity heuristics selectively request a response, with a minimum interval between attempts. Valid bullets must name a retrieved evidence title. Invalid citations, malformed output, timeout or endpoint failure leave retrieval cards in place.
 
+The final Pilot recap card shows a **Recorded model response**. The build runs the saved response through the same citation filter as the live model lane. It shows the kept bullet with its transcript source and the dropped bullet that cites no source.
+
 ## Verification
 
 CI requires all **17 gold moments across five scenarios**, including the exact transcript passage cited in Pilot recap.

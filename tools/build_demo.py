@@ -6,6 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from companion import config
+from companion.llm import citation_title, filter_answer
 from companion.pipeline import CompanionPipeline
 
 
@@ -15,6 +16,17 @@ def demo_data(build: str) -> dict:
         scenario = json.loads(path.read_text())
         pipe = CompanionPipeline(llm=None, use_embeddings=False)
         pipe.ingest_utterances(scenario['utterances'])
+        for event in pipe.events:
+            recorded = scenario.get('recorded_model')
+            evidence = event.pop('evidence')
+            if recorded and event['card'] and event['card']['at'] == recorded['at']:
+                response = recorded['response']
+                answer = filter_answer(json.dumps(response), evidence)
+                kept = (answer or {}).get('bullets', [])
+                event['recorded_model'] = {
+                    'kept': [{'text': b['text'], 'title': citation_title(b['cite'])} for b in kept],
+                    'dropped': [b['text'] for b in response['bullets'] if b not in kept],
+                }
         scenarios.append({'name': scenario['name'], 'events': pipe.events,
                           'gold': scenario['gold']})
     return {'build': build, 'scenarios': scenarios}

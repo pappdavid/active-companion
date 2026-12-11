@@ -12,5 +12,15 @@
       "title": "Transcript · prospect · 00:14",
       "text": "Our agreed pilot length is six weeks, with one warehouse taking part."
     }}
-  ]
+  ],
+  "recorded_model": {
+    "at": 70,
+    "response": {
+      "bullets": [
+        {"text": "The agreed pilot length is six weeks.", "cite": "[Transcript · prospect · 00:14]"},
+        {"text": "The pilot will run in the North warehouse."}
+      ],
+      "gap": null
+    }
+  }
 }

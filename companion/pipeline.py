@@ -80,7 +80,7 @@ class CompanionPipeline:
         transcript_titles = {hit["title"] for hit in hits if hit.get("source") == "transcript"}
         card["bullets"] = []
         for b in answer["bullets"]:
-            title = b["cite"].strip("[] ").strip()
+            title = llm_lane.citation_title(b["cite"])
             if title in transcript_titles:
                 card["bullets"].append({"source": "transcript", "title": title, "text": b["text"]})
             else:

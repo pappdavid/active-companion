@@ -63,6 +63,24 @@ def test_browser_demo_is_derived_from_real_pipeline_without_providers(monkeypatc
     assert 'test-build' in html
 
 
+def test_recorded_model_response_keeps_the_cited_transcript_bullet(monkeypatch):
+    from companion import llm
+    from tools.build_demo import demo_data
+
+    def denied(*args, **kwargs):
+        raise AssertionError('recorded responses must never call inference')
+
+    monkeypatch.setattr(llm, 'chat', denied)
+    data = demo_data('recorded')
+    recorded, = [e['recorded_model'] for s in data['scenarios'] for e in s['events']
+                 if 'recorded_model' in e]
+    assert recorded == {
+        'kept': [{'text': 'The agreed pilot length is six weeks.',
+                  'title': 'Transcript · prospect · 00:14'}],
+        'dropped': ['The pilot will run in the North warehouse.'],
+    }
+
+
 def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):
     from companion import llm
     monkeypatch.setattr(llm, 'chat', lambda *args: '{"bullets":[{"text":"An invented claim", "cite":"[Not in evidence]"}],"gap":null}')

@@ -161,6 +161,20 @@ def build_messages(window_text: str, trigger_excerpt: str,
             {"role": "user", "content": user}]
 
 
+def citation_title(cite: str) -> str:
+    return cite.strip("[] ").strip()
+
+
+def filter_answer(response: str, evidence: list[dict]) -> dict | None:
+    """Keep only answer bullets whose citation names a retrieved source."""
+    answer = parse_answer(response)
+    if answer is None:
+        return None
+    titles = {ev["title"].strip() for ev in evidence}
+    answer["bullets"] = [b for b in answer["bullets"] if citation_title(b["cite"]) in titles]
+    return answer if answer["bullets"] else None
+
+
 def generate_answer(window_text: str, trigger_excerpt: str,
                     evidence: list[dict], cfg: dict) -> tuple[dict | None, float]:
     """Grounded answer for this moment. Returns ({...}|None, elapsed_s).
@@ -170,13 +184,6 @@ def generate_answer(window_text: str, trigger_excerpt: str,
     t0 = time.perf_counter()
     try:
         txt = chat(build_messages(window_text, trigger_excerpt, evidence), cfg)
-        answer = parse_answer(txt)
-        if answer is not None:
-            titles = {ev['title'].strip() for ev in evidence}
-            answer['bullets'] = [b for b in answer['bullets']
-                                 if b['cite'].strip('[] ').strip() in titles]
-            if not answer['bullets']:
-                answer = None
-        return answer, time.perf_counter() - t0
+        return filter_answer(txt, evidence), time.perf_counter() - t0
     except LLMError:
         return None, time.perf_counter() - t0
