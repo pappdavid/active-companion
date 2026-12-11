@@ -64,6 +64,19 @@ def test_browser_demo_is_derived_from_real_pipeline_without_providers(monkeypatc
     assert 'test-build' in html
 
 
+def test_sales_replay_shows_conflicting_pricing_sources_then_next_steps():
+    from tools.build_demo import demo_data
+
+    sales = next(s for s in demo_data('sales')['scenarios'] if s['name'] == 'sales_negotiation')
+    pricing = sales['events'][2]['card']
+    assert pricing['intent'] == 'pricing'
+    assert any('$29/seat' in b['text'] and b['title'] == 'ACME Corp — discovery notes'
+               for b in pricing['bullets'])
+    assert any('forty dollars per seat' in b['text'] and b['title'] == 'Pricing agreed with similar accounts'
+               for b in pricing['bullets'])
+    assert sales['events'][-1]['card']['intent'] == 'next_steps'
+
+
 def test_recorded_model_response_keeps_the_cited_transcript_bullet(monkeypatch):
     from companion import config, llm
     from companion.replay import replay_events
