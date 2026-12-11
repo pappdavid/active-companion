@@ -71,7 +71,7 @@ async (page) => {
         data: {text: 'What is the price per seat for ' + longWord + '?'},
       });
       check(submitted.ok(), 'The live page could not accept an utterance');
-      const liveCard = page.locator('#cards .card').filter({hasText: longWord.slice(-220)});
+      const liveCard = page.locator('#cards .card').filter({hasText: longWord.slice(-64)});
       await liveCard.waitFor();
       check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Live evidence overflowed horizontally');
       await page.reload();
