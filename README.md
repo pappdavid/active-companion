@@ -6,7 +6,7 @@ A transcript-driven meeting assistant by David Papp. It detects useful moments i
 
 ## Try it locally
 
-Python 3.12 is the verified runtime. From a clean clone:
+Set up the project with Python 3.12.
 
 ```bash
 git clone https://github.com/pappdavid/active-companion.git
@@ -27,7 +27,7 @@ curl -X POST http://127.0.0.1:8734/api/utterance \
   -d '{"speaker":"prospect","text":"What does it cost per seat?"}'
 ```
 
-The FastAPI server is a single-process, shared-session local lab with no authentication. Keep it on loopback. Do not expose its write API to the public Internet or feed confidential meeting material into an unreviewed endpoint.
+The live FastAPI UI shares one meeting session across its connections. Run the live server on loopback with fictional utterances.
 
 `requirements-lock.txt` pins the tested server/test environment; `requirements-server.txt` and `requirements-dev.txt` list the minimal direct dependency sets. CI runs the deterministic suite, scenario evaluation and replay build without provider access.
 
@@ -63,11 +63,11 @@ supplied transcript / optional WAV transcription
 | `tools/eval.py`, `tests/` | Regression harness and deterministic tests |
 | `demo/`, `tools/build_demo.py` | Static browser replay and build tool |
 
-The baseline uses NumPy TF-IDF/cosine. Installing `sentence-transformers` enables the optional MiniLM path and may download model weights; it is not required for the baseline. PDF extraction requires optional `pypdf`. WAV transcription requires optional `faster-whisper` and model weights. No microphone capture is wired into the UI. Optional audio/embedding paths were not revalidated in this release.
+The baseline uses NumPy TF-IDF and cosine similarity. Installing `sentence-transformers` enables MiniLM embeddings and may download model weights. PDF extraction uses the optional `pypdf` package. WAV transcription uses the optional `faster-whisper` package and model weights.
 
 ## Optional model lane
 
-Keep `COMPANION_LLM_DISABLE=1` for deterministic, provider-free use. Otherwise the default endpoint is `http://127.0.0.1:8787/v1`, with `COMPANION_LLM_BASE_URL`, `COMPANION_LLM_MODEL` and `COMPANION_LLM_TIMEOUT_S` overrides. An externally configured endpoint receives transcript context and retrieved evidence; review its privacy and billing terms first.
+Set `COMPANION_LLM_DISABLE=1` for deterministic retrieval. The model endpoint defaults to `http://127.0.0.1:8787/v1`. Set `COMPANION_LLM_BASE_URL`, `COMPANION_LLM_MODEL` and `COMPANION_LLM_TIMEOUT_S` to configure the service that receives transcript context and retrieved evidence.
 
 Complexity heuristics selectively request a response, with a minimum interval between attempts. Valid bullets must name a retrieved evidence title. Invalid citations, malformed output, timeout or endpoint failure leave retrieval cards in place.
 

@@ -1,4 +1,4 @@
-"""Write eval_results.json for the rehydrated repo."""
+"""Write the scripted scenario evaluation results."""
 import json
 import sys
 from pathlib import Path
