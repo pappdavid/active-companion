@@ -11,7 +11,7 @@ from companion import config
 from companion.cards import compose_card
 from companion.context import SlidingWindow
 from companion.intents import IntentClassifier
-from companion.knowledge import KnowledgeIndex
+from companion.knowledge import KnowledgeIndex, TranscriptIndex
 from companion.pipeline import CompanionPipeline
 
 
@@ -86,6 +86,14 @@ def test_pilot_recap_cites_an_earlier_utterance_outside_the_window():
     assert passage["text"] not in pipe.window.text()
     assert all(b["text"] != question["text"] for b in card["bullets"])
     assert pipe.transcript.search("next steps")[0]["text"] == question["text"]
+
+
+def test_transcript_retrieval_uses_question_terms_beyond_contractions():
+    index = TranscriptIndex()
+    price = "We're at twenty nine dollars per seat monthly on annual billing."
+    index.add("rep", 11.2, price)
+    assert index.search("We're using RivalHQ. How does it compare?") == []
+    assert index.search("What did you say about annual billing?")[0]["text"] == price
 
 
 def test_eval_requires_the_gold_transcript_passage(tmp_path):

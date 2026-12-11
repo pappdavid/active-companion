@@ -175,6 +175,8 @@ class KnowledgeIndex:
 class TranscriptIndex:
     """Meeting-local TF-IDF index that adds postings for each utterance."""
 
+    _QUESTION_WORDS = {"what", "how", "why", "where", "which", "when", "who"}
+
     def __init__(self):
         self._utterances = []
         self._postings = defaultdict(list)
@@ -182,7 +184,7 @@ class TranscriptIndex:
     def add(self, speaker: str, start: float, text: str):
         minutes, seconds = divmod(int(start), 60)
         title = f"Transcript · {speaker} · {minutes:02d}:{seconds:02d}"
-        tokens = Counter(KnowledgeIndex._tokenize(text))
+        tokens = self._terms(text)
         idx = len(self._utterances)
         self._utterances.append(({
             "source": "transcript", "title": title, "speaker": speaker,
@@ -191,9 +193,14 @@ class TranscriptIndex:
         for token in tokens:
             self._postings[token].append(idx)
 
+    @classmethod
+    def _terms(cls, text: str) -> Counter:
+        text = re.sub(r"['’](?:re|ve|ll|[sdmt])\b", "", text, flags=re.I)
+        return Counter(token for token in KnowledgeIndex._tokenize(text)
+                       if len(token) > 1 and token not in cls._QUESTION_WORDS)
+
     def search(self, query: str, k: int = 1) -> list[dict]:
-        terms = Counter(token for token in KnowledgeIndex._tokenize(query)
-                        if len(token) > 1 and token not in {"what", "how", "why", "where", "which", "when", "who"})
+        terms = self._terms(query)
         candidates = {idx for token in terms for idx in self._postings.get(token, ())}
 
         @cache
