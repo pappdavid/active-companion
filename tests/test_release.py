@@ -154,16 +154,15 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
         assert client.get('/api/state').json() == before
 
 
-def test_demo_build_writes_an_sse_landing_page_and_offline_replay():
-    import subprocess
-    import sys
-    from pathlib import Path
+def test_demo_build_writes_an_sse_landing_page_and_offline_replay(tmp_path, monkeypatch):
     from companion import config
+    from tools.build_demo import build_demo
 
-    subprocess.run([sys.executable, 'tools/build_demo.py'], cwd=config.ROOT, check=True)
     deployment = json.loads((config.ROOT / 'vercel.json').read_text())
-    output = config.ROOT / deployment['outputDirectory']
-    assert Path('api/replay_stream.py') in map(Path, deployment['functions'])
+    output = tmp_path / deployment['outputDirectory']
+    assert 'api/replay_stream.py' in deployment['functions']
+    build_demo(output, 'test-build')
+    monkeypatch.setattr(config, 'ROOT', tmp_path)
     with TestClient(app) as client:
         landing = client.get('/')
         assert landing.text == (output / 'index.html').read_text()

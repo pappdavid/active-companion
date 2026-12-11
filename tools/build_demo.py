@@ -18,14 +18,18 @@ def demo_data(build: str) -> dict:
     return {'build': build, 'scenarios': scenarios}
 
 
+def build_demo(out: Path, build: str) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'index.html').write_text(render_demo(stream_data(build)))
+    (out / 'offline.html').write_text(render_demo(demo_data(build)))
+    (out / 'release.json').write_text(json.dumps({'commit': build, 'mode': 'scripted-sse-replay', 'inference': False}))
+
+
 if __name__ == '__main__':
     build = subprocess.check_output(
         ['git', 'log', '-1', '--format=%H', '--', '.', ':(exclude)demo-dist/**'],
         cwd=config.ROOT, text=True,
     ).strip()
     out = config.ROOT / 'demo-dist'
-    out.mkdir(exist_ok=True)
-    (out / 'index.html').write_text(render_demo(stream_data(build)))
-    (out / 'offline.html').write_text(render_demo(demo_data(build)))
-    (out / 'release.json').write_text(json.dumps({'commit': build, 'mode': 'scripted-sse-replay', 'inference': False}))
+    build_demo(out, build)
     print(f'Built SSE and offline replay pages in {out} from {build}.')
