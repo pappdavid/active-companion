@@ -1,4 +1,5 @@
 """Release regressions for user-controlled text and a provider-free demo."""
+import json
 import os
 os.environ['COMPANION_LLM_DISABLE'] = '1'
 from fastapi.testclient import TestClient
@@ -92,6 +93,36 @@ def test_replay_question_picker_targets_cards_at_the_question_utterance():
     sales = next(s for s in data['scenarios'] if s['name'] == 'sales_negotiation')
     assert [i for i, event in enumerate(sales['events'], 1) if event['question']] == [3, 5, 9]
     assert '<select id="question">' in render_demo(data)
+
+
+def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypatch):
+    from companion import llm
+    from tools.build_demo import demo_data
+
+    def denied(*args, **kwargs):
+        raise AssertionError('scripted streaming must never call inference')
+
+    monkeypatch.setattr(llm, 'generate_answer', denied)
+    expected = demo_data('sse')['scenarios']
+    with TestClient(app) as client:
+        before = client.get('/api/state').json()
+        page = client.get('/replay')
+        assert page.status_code == 200
+        assert '"stream": true' in page.text
+        assert '"name": "pilot_recap", "events": []' in page.text
+        assert 'Our agreed pilot length is six weeks' not in page.text
+        assert client.get('/api/replay/unknown/events').status_code == 404
+        for scenario in expected:
+            response = client.get(f"/api/replay/{scenario['name']}/events")
+            assert response.headers['content-type'].startswith('text/event-stream')
+            frames = response.text.replace('\r\n', '\n').strip().split('\n\n')
+            assert frames[-1].startswith('event: done')
+            for frame, event in zip(frames[:-1], scenario['events'], strict=True):
+                kind = 'card' if event['card'] else 'utterance'
+                header, payload = frame.split('\n', 1)
+                assert header == f'event: {kind}'
+                assert json.loads(payload.removeprefix('data: ')) == event
+        assert client.get('/api/state').json() == before
 
 
 def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):

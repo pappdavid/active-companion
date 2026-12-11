@@ -2,12 +2,13 @@
 import asyncio
 import json
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from sse_starlette.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from companion.pipeline import CompanionPipeline
+from companion.replay import render_demo, replay_events, scenario_paths
 
 app = FastAPI(title="Active Companion")
 
@@ -60,6 +61,27 @@ async def events(request: type(None) = None):
             card = await _queue.get()
             yield {"event": "card", "data": json.dumps(card or {})}
     return EventSourceResponse(gen())
+
+
+@app.get("/api/replay/{name}/events")
+def scripted_events(name: str):
+    path = scenario_paths().get(name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Unknown scripted conversation")
+    scenario = json.loads(path.read_text())
+
+    def stream():
+        for event in replay_events(scenario):
+            yield {"event": "card" if event["card"] else "utterance", "data": json.dumps(event)}
+        yield {"event": "done", "data": ""}
+
+    return EventSourceResponse(stream())
+
+
+@app.get("/replay", response_class=HTMLResponse)
+def replay():
+    return render_demo({"build": "FastAPI SSE", "stream": True,
+                        "scenarios": [{"name": name, "events": []} for name in scenario_paths()]})
 
 
 @app.get("/ui", response_class=HTMLResponse)

@@ -40,6 +40,8 @@ python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 
 Open `http://127.0.0.1:8735`. Choose a fictional scenario, then step through its utterances or select **Jump to a scripted question** to see its card and the preceding conversation. In **Pilot recap · Meeting memory**, the final question cites the answer given by the prospect at 00:14, even after that passage leaves the intent window. Knowledge bullets name their source notes. `tools/build_demo.py` runs the actual pipeline with model escalation disabled. `release.json` identifies the source commit. Publish only `demo-dist/` when hosting this replay.
 
+With FastAPI running, open `http://127.0.0.1:8734/replay` for the same controls and cards. The page reads utterances and cards from `GET /api/replay/{scenario}/events`. Each stream runs a fresh pipeline without model inference and leaves the live meeting state untouched. The static replay remains the default.
+
 ## How it works
 
 ```text

@@ -16,7 +16,7 @@
 
 <h1>The right context.<br><em>At the right moment.</em></h1>
 <p class="lead">Follow a fictional conversation as a sliding context window detects intent and retrieves evidence cards. Step through the actual Python pipeline’s output.</p>
-<div class="facts"><span>Scripted replay</span><span>Local retrieval</span><span>No microphone access</span><span>No inference calls</span></div>
+<div class="facts"><span id="delivery">Scripted replay</span><span>Local retrieval</span><span>No microphone access</span><span>No inference calls</span></div>
 <div class="toolbar"><label for="scenario">Choose a conversation</label><select id="scenario"></select><button class="primary" id="next">Next utterance →</button><button id="reset">Restart</button><span class="progress" id="progress"></span></div>
 <div class="toolbar questions"><label for="question">Jump to a scripted question</label><select id="question"></select></div>
 <div class="grid">
@@ -25,7 +25,7 @@
 </div>
 <p class="lead" style="font-size:13px">Sample sources include different accounts and conflicting terms, so each card names where its excerpt came from.</p>
 <p id="status" role="status" class="signal"></p>
-<div class="notes"><section><h2>What you’re seeing</h2><p>Five scripted scenarios, a 30-second intent window, and TF-IDF retrieval over earlier utterances and fictional knowledge notes. The cards are generated at build time by the real pipeline.</p></section><section><h2>What runs locally</h2><p>The source includes a FastAPI/SSE lab, optional WAV transcription and selective local-model escalation with retrieval fallback. Those services are separate from this browser replay.</p></section><section><h2>Source</h2><p>The scripted gold moments double as regression checks. The MIT-licensed source, tests and setup instructions are on GitHub.</p></section></div>
+<div class="notes"><section><h2>What you’re seeing</h2><p>Five scripted scenarios, a 30-second intent window, and TF-IDF retrieval over earlier utterances and fictional knowledge notes. <span id="delivery-description">The Python pipeline generates the cards at build time.</span></p></section><section><h2>What runs locally</h2><p>FastAPI also accepts typed utterances. WAV transcription and local-model escalation are optional.</p></section><section><h2>Source</h2><p>The scripted gold moments double as regression checks. The MIT-licensed source, tests and setup instructions are on GitHub.</p></section></div>
 </main>
 <footer><span>Designed & built by David Papp</span><span><a href="https://github.com/pappdavid/active-companion">Source &amp; README ↗</a> · Build <code id="build"></code></span></footer>
 <script id="trace-data" type="application/json">__TRACE_JSON__</script>
@@ -37,7 +37,12 @@ function element(tag,cls,text){const e=document.createElement(tag);e.className=c
 function clock(start){return [Math.floor(start/60),Math.floor(start%60)].map(n=>String(n).padStart(2,'0')).join(':');}
 for(const s of data.scenarios){const option=element('option','',labels[s.name]||s.name);option.value=s.name;select.append(option);}
 select.value='sales_negotiation';document.getElementById('build').textContent=data.build.slice(0,12);
-let position=0;function scenario(){return data.scenarios.find(s=>s.name===select.value);}
+if(data.stream){
+ document.getElementById('delivery').textContent='FastAPI · SSE replay';
+ document.getElementById('delivery-description').textContent='FastAPI runs the pipeline and streams the cards to this page.';
+}
+let position=0, source=null;
+function scenario(){return data.scenarios.find(s=>s.name===select.value);}
 function showQuestions(){
  question.replaceChildren(new Option('Choose a question…',''));
  scenario().events.forEach((event,index)=>{
@@ -46,7 +51,7 @@ function showQuestions(){
  question.disabled=question.options.length===1;
 }
 function update(){question.value=scenario().events[position-1]?.question?position:'';document.getElementById('progress').textContent=position+' / '+scenario().events.length+' utterances';next.disabled=position>=scenario().events.length;}
-function restart(){position=0;transcript.replaceChildren();cards.replaceChildren();const t=element('div','empty','');t.append(element('strong','','Listen for the signal.'),element('p','','Step through the conversation or jump to a scripted question.'));transcript.append(t);const c=element('div','empty','');c.append(element('strong','','Evidence, when it helps.'),element('p','','Cards appear when the pipeline detects a useful intent. Each snippet names its source.'));cards.append(c);status.textContent='Ready to replay. All data is fictional; no external services are called.';update();}
+function restart(){position=0;transcript.replaceChildren();cards.replaceChildren();const t=element('div','empty','');t.append(element('strong','','Listen for the signal.'),element('p','','Step through the conversation or jump to a scripted question.'));transcript.append(t);const c=element('div','empty','');c.append(element('strong','','Evidence, when it helps.'),element('p','','Cards appear when the pipeline detects a useful intent. Each snippet names its source.'));cards.append(c);status.textContent='Ready to replay. All data is fictional.';update();}
 function recordedResponse(response){
  const section=element('section','recorded',''), list=element('ul','','');
  section.append(element('h4','','Recorded model response'),list);
@@ -63,13 +68,46 @@ function recordedResponse(response){
  return section;
 }
 function advance(){const event=scenario().events[position];if(!event)return;if(position===0)transcript.replaceChildren();position++;const t=element('article','utterance','');t.append(element('small','',event.speaker+' · '+clock(event.start)),element('p','',event.utterance),element('div','signal',event.intent?'Detected: '+event.intent.replaceAll('_',' '):'No actionable intent'));transcript.append(t);transcript.scrollTop=transcript.scrollHeight;if(event.card){if(cards.querySelector('.empty'))cards.replaceChildren();const c=event.card,card=element('article','card','');card.append(element('div','meta',c.intent.replaceAll('_',' ')+' · '+c.at+'s'),element('h3','',c.title));const list=element('ul','','');for(const b of c.bullets){const li=element('li','',b.text);li.append(element('span','source '+b.source,b.source==='transcript'?b.title:'Knowledge · '+b.title));list.append(li);}if(c.gap)card.append(element('p','signal',c.gap));card.append(list,element('p','trigger','“'+c.trigger_excerpt+'”'));if(event.recorded_model)card.append(recordedResponse(event.recorded_model));cards.prepend(card);cards.scrollTop=0;status.textContent='Evidence card retrieved: '+c.title+'.';}else status.textContent='No card needed for this utterance.';if(position===scenario().events.length)status.textContent+=' Conversation complete. Restart or choose another scenario.';update();}
-function chooseScenario(){showQuestions();restart();}
+function chooseScenario(){
+ if(!data.stream){showQuestions();restart();return;}
+ source?.close();
+ const selected=scenario();
+ selected.events=[];
+ showQuestions();
+ restart();
+ status.textContent='Receiving the scripted conversation…';
+ reset.disabled=true;
+ const stream=new EventSource('/api/replay/'+encodeURIComponent(selected.name)+'/events');
+ source=stream;
+ const receive=event=>{
+  if(source===stream)selected.events.push(JSON.parse(event.data));
+ };
+ stream.addEventListener('utterance',receive);
+ stream.addEventListener('card',receive);
+ function close(){
+  stream.close();
+  source=null;
+  reset.disabled=false;
+ }
+ stream.addEventListener('done',()=>{
+  if(source!==stream)return;
+  close();
+  showQuestions();
+  restart();
+ });
+ stream.onerror=()=>{
+  if(source!==stream)return;
+  close();
+  selected.events=[];
+  status.textContent='The replay stream stopped. Select Restart to try again.';
+ };
+}
 question.addEventListener('change',()=>{
  const target=Number(question.value);
  if(!target)return;
  restart();
  while(position<target)advance();
 });
-select.addEventListener('change',chooseScenario);reset.addEventListener('click',restart);next.addEventListener('click',advance);chooseScenario();
+select.addEventListener('change',chooseScenario);reset.addEventListener('click',()=>data.stream&&!scenario().events.length?chooseScenario():restart());next.addEventListener('click',advance);chooseScenario();
 </script>
 </body></html>
