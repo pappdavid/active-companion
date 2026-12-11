@@ -72,7 +72,6 @@ class CompanionPipeline:
         card["mode"] = "llm"
         card["llm"] = {"model": self.llm_cfg.get("model"), "latency_s": round(elapsed, 2)}
         if answer is None:
-            # degrade silently: retrieval bullets stay, honest marker kept
             card["llm"]["status"] = "failed"
             card["mode"] = "retrieval"
             return False

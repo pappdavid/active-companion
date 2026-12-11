@@ -2,7 +2,11 @@
 import json
 import os
 import sys
+from io import BytesIO
 from pathlib import Path
+from urllib.error import URLError
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.setdefault("COMPANION_LLM_DISABLE", "1")  # hermetic unit tests
@@ -158,19 +162,25 @@ def test_pipeline_llm_upgrade(monkeypatch):
     assert "34" in card["bullets"][0]["text"]
 
 
-def test_pipeline_llm_degrade_keeps_retrieval(monkeypatch):
-    import companion.pipeline as pl
+@pytest.mark.parametrize("response", [None, b'{"choices":[{"message":{"content":123}}]}'])
+@pytest.mark.parametrize(("question", "intent"), [
+    ("What should I know about your annual discount versus monthly?", "pricing"),
+    ("I'm worried this won't work — what if our team needs something custom?", "objection"),
+])
+def test_pipeline_keeps_retrieval_when_model_request_or_response_fails(monkeypatch, response, question, intent):
+    from companion import llm
 
-    monkeypatch.setattr(pl.llm_lane, "generate_answer",
-                        lambda *a, **k: (None, 0.11))
-    pipe = pl.CompanionPipeline(llm={"model": "fake-model", "timeout_s": 5})
-    cards = pipe.ingest_utterances([
-        {"speaker": "prospect",
-         "text": "I'm worried this won't work — what if our team needs something custom?",
-         "start": 0, "end": 3},
-    ])
-    assert cards, "expected an objection card even when the LLM fails"
-    card = cards[-1]
-    assert card["mode"] == "retrieval"          # honest: bullets came from retrieval
-    assert card["llm"]["status"] == "failed"    # escalation was attempted
-    assert all(b["source"] == "knowledge" for b in card["bullets"])
+    def open_model_response(*args, **kwargs):
+        if response is None:
+            raise URLError("endpoint unavailable")
+        return BytesIO(response)
+
+    monkeypatch.setattr(llm.urllib.request, "urlopen", open_model_response)
+    utterances = [_utt(question, 0, 3)]
+    expected, = CompanionPipeline(llm=None).ingest_utterances(utterances)
+    settings = {"base_url": "http://127.0.0.1:8787/v1", "model": "test-model", "timeout_s": 1}
+    card, = CompanionPipeline(llm=settings).ingest_utterances(utterances)
+    assert card.pop("llm")["status"] == "failed"
+    assert card == expected
+    assert card["intent"] == intent
+    assert card["bullets"]

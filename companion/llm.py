@@ -105,9 +105,29 @@ def chat(messages: list[dict], cfg: dict) -> str:
         raise LLMError(f"unexpected response shape: {e}") from e
 
 
-def parse_answer(text: str) -> dict | None:
+def partition_bullets(raw_bullets: list, titles: set[str] | None = None) -> tuple[list[dict], list[dict]]:
+    """Classify response bullets using the retrieved titles and the card limit."""
+    kept, dropped = [], []
+    for bullet in raw_bullets:
+        if not isinstance(bullet, dict):
+            continue
+        text, cite = bullet.get("text"), bullet.get("cite")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        text = text.strip()
+        if (not isinstance(cite, str) or not cite.strip()
+                or (titles is not None and citation_title(cite) not in titles)):
+            dropped.append({"text": text, "reason": "No retrieved source cited"})
+        elif len(kept) >= config.LLM_MAX_BULLETS:
+            dropped.append({"text": text, "reason": "Answer bullet limit reached"})
+        else:
+            kept.append({"text": text[:_BULLET_TEXT_MAX], "cite": cite.strip()})
+    return kept, dropped
+
+
+def parse_answer(text: str, *, titles: set[str] | None = None) -> dict | None:
     """Tolerantly extract and validate the answer object. None if unusable."""
-    if not text:
+    if not isinstance(text, str) or not text:
         return None
     candidates = [text.strip()]
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
@@ -126,19 +146,7 @@ def parse_answer(text: str) -> dict | None:
         raw_bullets = obj.get("bullets")
         if not isinstance(raw_bullets, list):
             continue
-        bullets = []
-        for b in raw_bullets[: config.LLM_MAX_BULLETS * 2]:
-            if not isinstance(b, dict):
-                continue
-            text_b, cite = b.get("text"), b.get("cite")
-            if not isinstance(text_b, str) or not text_b.strip():
-                continue
-            if not isinstance(cite, str) or not cite.strip():
-                continue  # uncited claims are dropped, not kept
-            bullets.append({"text": text_b.strip()[:_BULLET_TEXT_MAX],
-                            "cite": cite.strip()})
-            if len(bullets) >= config.LLM_MAX_BULLETS:
-                break
+        bullets, _ = partition_bullets(raw_bullets, titles)
         if not bullets:
             continue
         gap = obj.get("gap")
@@ -167,12 +175,8 @@ def citation_title(cite: str) -> str:
 
 def filter_answer(response: str, evidence: list[dict]) -> dict | None:
     """Keep only answer bullets whose citation names a retrieved source."""
-    answer = parse_answer(response)
-    if answer is None:
-        return None
     titles = {ev["title"].strip() for ev in evidence}
-    answer["bullets"] = [b for b in answer["bullets"] if citation_title(b["cite"]) in titles]
-    return answer if answer["bullets"] else None
+    return parse_answer(response, titles=titles)
 
 
 def generate_answer(window_text: str, trigger_excerpt: str,

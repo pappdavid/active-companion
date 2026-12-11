@@ -65,20 +65,25 @@ def test_browser_demo_is_derived_from_real_pipeline_without_providers(monkeypatc
 
 
 def test_recorded_model_response_keeps_the_cited_transcript_bullet(monkeypatch):
-    from companion import llm
-    from tools.build_demo import demo_data
+    from companion import config, llm
+    from companion.replay import replay_events
 
     def denied(*args, **kwargs):
         raise AssertionError('recorded responses must never call inference')
 
     monkeypatch.setattr(llm, 'chat', denied)
-    data = demo_data('recorded')
-    recorded, = [e['recorded_model'] for s in data['scenarios'] for e in s['events']
-                 if 'recorded_model' in e]
+    scenario = json.loads((config.SCENARIO_DIR / 'pilot_recap.json').read_text())
+    response = scenario['recorded_model']['response']
+    response['bullets'][0]['text'] += '  '
+    response['bullets'].append({'text': 'A second unsupported claim.', 'cite': 'Unretrieved note'})
+    recorded, = [e['recorded_model'] for e in replay_events(scenario) if 'recorded_model' in e]
     assert recorded == {
         'kept': [{'text': 'The agreed pilot length is six weeks.',
                   'title': 'Transcript · prospect · 00:14'}],
-        'dropped': ['The pilot will run in the North warehouse.'],
+        'dropped': [
+            {'text': 'The pilot will run in the North warehouse.', 'reason': 'No retrieved source cited'},
+            {'text': 'A second unsupported claim.', 'reason': 'No retrieved source cited'},
+        ],
     }
 
 
@@ -134,9 +139,12 @@ def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):
 
 def test_model_keeps_only_bullets_citing_retrieved_titles(monkeypatch):
     from companion import llm
-    monkeypatch.setattr(llm, 'chat', lambda *args: '{"bullets":[{"text":"Supported citation", "cite":"[Known source]"},{"text":"Invented citation", "cite":"Another source"}],"gap":null}')
+    unsupported = {'text': 'Invented citation', 'cite': 'Another source'}
+    supported = {'text': 'Supported citation', 'cite': '[Known source]'}
+    response = json.dumps({'bullets': [unsupported] * 4 + [supported], 'gap': None})
+    monkeypatch.setattr(llm, 'chat', lambda *args: response)
     result, _ = llm.generate_answer('context', 'question', [{'title': 'Known source', 'text': 'Actual source'}], {})
-    assert len(result['bullets']) == 1
+    assert result['bullets'] == [supported]
 
 
 def test_pricing_card_prioritizes_answer_snippets_over_headings_and_contacts():

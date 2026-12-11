@@ -2,7 +2,7 @@
 import json
 
 from companion import config
-from companion.llm import citation_title, filter_answer
+from companion.llm import citation_title, partition_bullets
 from companion.pipeline import CompanionPipeline
 
 
@@ -20,12 +20,11 @@ def replay_events(scenario):
         card = event["card"]
         event["question"] = bool(card and "?" in event["utterance"])
         if recorded and card and card["at"] == recorded["at"]:
-            response = recorded["response"]
-            answer = filter_answer(json.dumps(response), evidence)
-            kept = (answer or {}).get("bullets", [])
+            titles = {hit["title"].strip() for hit in evidence}
+            kept, dropped = partition_bullets(recorded["response"]["bullets"], titles)
             event["recorded_model"] = {
                 "kept": [{"text": b["text"], "title": citation_title(b["cite"])} for b in kept],
-                "dropped": [b["text"] for b in response["bullets"] if b not in kept],
+                "dropped": dropped,
             }
         yield event
 

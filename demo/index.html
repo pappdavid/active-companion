@@ -62,9 +62,9 @@ function recordedResponse(response){
   li.append(element('span','source transcript','Kept · '+b.title));
   list.append(li);
  }
- for(const text of response.dropped){
-  const li=element('li','',text);
-  li.append(element('span','source dropped','Dropped · No retrieved source cited'));
+ for(const b of response.dropped){
+  const li=element('li','',b.text);
+  li.append(element('span','source dropped','Dropped · '+b.reason));
   list.append(li);
  }
  return section;
