@@ -1,0 +1,72 @@
+// Playwright callback for the built SSE page on 8736 and the offline page on 8735.
+async (page) => {
+  const errors = [];
+  const streams = [];
+  const results = [];
+  const check = (condition, message) => {
+    if (!condition) throw new Error(message);
+  };
+  const onError = error => errors.push(error.message);
+  const onConsole = message => {
+    if (message.type() === 'error') errors.push(message.text());
+  };
+  const onResponse = response => {
+    if (response.url().includes('/api/replay_stream?')) streams.push(response);
+  };
+  page.on('pageerror', onError);
+  page.on('console', onConsole);
+  page.on('response', onResponse);
+  try {
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({width, height: 900});
+      const traces = [];
+      for (const url of ['http://127.0.0.1:8736/', 'http://127.0.0.1:8735/offline.html']) {
+        await page.goto(url);
+        const scenario = page.getByLabel('Choose a conversation');
+        const question = page.getByLabel('Jump to a scripted question');
+        const ready = page.getByText('Ready to replay. All data is fictional.');
+        const trace = [];
+        for (const name of await scenario.locator('option').evaluateAll(options => options.map(o => o.value))) {
+          await scenario.selectOption(name);
+          await ready.waitFor();
+          const questions = await question.locator('option').evaluateAll(options => options.slice(1).map(o => Number(o.value)));
+          for (const position of questions) {
+            await question.selectOption(String(position));
+            const utterances = page.locator('#transcript .utterance');
+            const card = page.locator('#cards .card').first();
+            check(await utterances.count() === position, 'Question jump landed on a different utterance');
+            const excerpt = (await utterances.last().locator('p').innerText()).slice(-220);
+            check((await card.locator('.trigger').innerText()).includes(excerpt), 'Card triggered by a different utterance');
+            check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Replay overflowed horizontally');
+            trace.push(await card.innerText());
+          }
+        }
+        for (const [name, title, passage] of [
+          ['pilot_recap', 'Transcript · prospect · 00:14', 'six weeks'],
+          ['support_escalation', 'Transcript · agent · 00:38', 'Priya Patel'],
+        ]) {
+          await scenario.selectOption(name);
+          await ready.waitFor();
+          await question.selectOption({index: await question.locator('option').count() - 1});
+          await page.getByRole('link', {name: title, exact: true}).first().click();
+          check((await page.locator('.utterance:target').innerText()).includes(passage), 'Citation linked to a different passage');
+        }
+        if (width === 390) {
+          check(await page.locator('#cards').evaluate(cards => cards.scrollHeight === cards.clientHeight),
+            'Evidence cards require a second vertical scroll on mobile');
+        }
+        traces.push(trace);
+      }
+      check(traces[0].length > 1 && JSON.stringify(traces[0]) === JSON.stringify(traces[1]), 'SSE and offline question cards differ');
+      results.push({width, questions: traces[0].length});
+    }
+    check(streams.length > 0 && streams.every(r => r.ok() && r.headers()['content-type'].startsWith('text/event-stream')),
+      'Expected successful SSE responses');
+    check(errors.length === 0, errors.join('\n'));
+    return {results, streams: streams.length, errors};
+  } finally {
+    page.off('pageerror', onError);
+    page.off('console', onConsole);
+    page.off('response', onResponse);
+  }
+}
