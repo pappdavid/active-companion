@@ -8,6 +8,11 @@ from companion.server import app
 from tools.artifacts import render_card_html
 
 
+def embedded_trace(html):
+    payload = html.split('<script id="trace-data" type="application/json">', 1)[1]
+    return json.loads(payload.split('</script>', 1)[0])
+
+
 def test_http_rejects_malformed_utterances_without_mutating_state():
     client = TestClient(app)
     before = client.get('/api/state').json()
@@ -83,7 +88,7 @@ def test_card_artifacts_escape_transcript_and_evidence():
     assert '&lt;img' in result
 
 
-def test_browser_demo_is_derived_from_real_pipeline_without_providers(monkeypatch):
+def test_replay_build_captures_cards_with_the_model_disabled(monkeypatch):
     from companion import llm
     def denied(*args, **kwargs):
         raise AssertionError('public replay must never call inference')
@@ -101,7 +106,7 @@ def test_browser_demo_is_derived_from_real_pipeline_without_providers(monkeypatc
     data['scenarios'][0]['events'][0]['utterance'] = '</script><img src=x onerror=alert(1)>'
     html = render_demo(data)
     assert '</script><img' not in html
-    assert 'test-build' in html
+    assert embedded_trace(html) == data
 
 
 def test_sales_replay_shows_conflicting_pricing_sources_then_next_steps():
@@ -171,9 +176,10 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
         before = client.get('/api/state').json()
         page = client.get('/replay')
         assert page.status_code == 200
-        assert '"stream": true' in page.text
-        assert '"name": "pilot_recap", "events": []' in page.text
-        assert 'Our agreed pilot length is six weeks' not in page.text
+        assert embedded_trace(page.text) == {
+            'build': 'FastAPI SSE', 'stream': True,
+            'scenarios': [{'name': scenario['name'], 'events': []} for scenario in expected],
+        }
         assert client.get('/api/replay/unknown/events').status_code == 404
         assert hosted.get('/api/replay_stream', params={'name': 'unknown'}).status_code == 404
         assert hosted.get('/api/state').status_code == 404
@@ -195,7 +201,7 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
 
 def test_demo_build_writes_an_sse_landing_page_and_offline_replay(tmp_path, monkeypatch):
     from companion import config
-    from tools.build_demo import build_demo
+    from tools.build_demo import build_demo, demo_data
 
     deployment = json.loads((config.ROOT / 'vercel.json').read_text())
     output = tmp_path / deployment['outputDirectory']
@@ -205,10 +211,12 @@ def test_demo_build_writes_an_sse_landing_page_and_offline_replay(tmp_path, monk
     with TestClient(app) as client:
         landing = client.get('/')
         assert landing.text == (output / 'index.html').read_text()
-    assert '"stream": true' in landing.text
-    assert '/api/replay_stream?name=' in landing.text
-    assert 'Our agreed pilot length is six weeks' not in landing.text
-    assert 'Our agreed pilot length is six weeks' in (output / 'offline.html').read_text()
+    trace = demo_data('test-build')
+    assert embedded_trace(landing.text) == {
+        'build': 'test-build', 'stream': True,
+        'scenarios': [{'name': scenario['name'], 'events': []} for scenario in trace['scenarios']],
+    }
+    assert embedded_trace((output / 'offline.html').read_text()) == trace
 
 
 def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):

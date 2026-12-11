@@ -1,4 +1,4 @@
-// Playwright callback for the built SSE page on 8736 and the offline page on 8735.
+// Playwright callback for the live page on 8734, offline replay on 8735 and SSE replay on 8736.
 async (page) => {
   const errors = [];
   const streams = [];
@@ -63,6 +63,20 @@ async (page) => {
         traces.push(trace);
       }
       check(traces[0].length > 1 && JSON.stringify(traces[0]) === JSON.stringify(traces[1]), 'SSE and offline question cards differ');
+
+      const live = 'http://127.0.0.1:8734';
+      await page.goto(live + '/ui');
+      const longWord = 'Z'.repeat(800) + Date.now();
+      const submitted = await page.request.post(live + '/api/utterance', {
+        data: {text: 'What is the price per seat for ' + longWord + '?'},
+      });
+      check(submitted.ok(), 'The live page could not accept an utterance');
+      const liveCard = page.locator('#cards .card').filter({hasText: longWord.slice(-220)});
+      await liveCard.waitFor();
+      check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Live evidence overflowed horizontally');
+      await page.reload();
+      await liveCard.waitFor();
+      check(await liveCard.count() === 1, 'Reloading duplicated a live card');
       results.push({width, questions: traces[0].length});
     }
     check(streams.length > 0 && streams.every(r => r.ok() && r.headers()['content-type'].startsWith('text/event-stream')),
