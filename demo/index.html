@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Explore Active Companion: a scripted, source-backed meeting assistant prototype. No microphone or inference calls.">
+<meta name="description" content="Explore Active Companion: a scripted, source-backed meeting assistant. Runs in your browser.">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Cpath fill=%27%2380e6c0%27 d=%27M16 3 29 16 16 29 3 16Z%27/%3E%3C/svg%3E">
 <title>Active Companion · Meeting intelligence lab</title>
 <style>
@@ -20,11 +20,11 @@
 <div class="toolbar"><label for="scenario">Choose a conversation</label><select id="scenario"></select><button class="primary" id="next">Next utterance →</button><button id="reset">Restart</button><span class="progress" id="progress"></span></div>
 <div class="grid">
 <section class="panel" aria-label="Conversation"><div class="panel-head"><h2>Conversation</h2><span>Fictional transcript</span></div><div id="transcript" class="content" tabindex="0" aria-label="Transcript history"></div></section>
-<section class="panel" aria-label="Retrieved evidence"><div class="panel-head"><h2>Evidence cards</h2><span>Unverified excerpts</span></div><div id="cards" class="content" tabindex="0" aria-label="Evidence history"></div></section>
+<section class="panel" aria-label="Retrieved evidence"><div class="panel-head"><h2>Evidence cards</h2><span>Retrieved excerpts</span></div><div id="cards" class="content" tabindex="0" aria-label="Evidence history"></div></section>
 </div>
-<p class="lead" style="font-size:13px">Sample sources include different accounts and conflicting terms. Compare source context; these excerpts are not a verified answer or a commercial commitment.</p>
+<p class="lead" style="font-size:13px">Sample sources include different accounts and conflicting terms, so each card names where its excerpt came from.</p>
 <p id="status" role="status" class="signal"></p>
-<div class="notes"><section><h2>What you’re seeing</h2><p>Four authored scenarios, a 30-second context window, heuristic intent classification and TF-IDF retrieval over bundled fictional knowledge. The cards are generated at build time by the real pipeline.</p></section><section><h2>What runs locally</h2><p>The source includes a FastAPI/SSE lab, optional WAV transcription and selective local-model escalation with retrieval fallback. Those services are separate from this browser replay.</p></section><section><h2>Prototype boundaries</h2><p>No live listening, user uploads or shared server session here. Scripted gold-moment results are regression checks, not evidence of accuracy on real meetings. Review the MIT-licensed source, tests and setup instructions on GitHub.</p></section></div>
+<div class="notes"><section><h2>What you’re seeing</h2><p>Four authored scenarios, a 30-second context window, heuristic intent classification and TF-IDF retrieval over bundled fictional knowledge. The cards are generated at build time by the real pipeline.</p></section><section><h2>What runs locally</h2><p>The source includes a FastAPI/SSE lab, optional WAV transcription and selective local-model escalation with retrieval fallback. Those services are separate from this browser replay.</p></section><section><h2>Source</h2><p>The scripted gold moments double as regression checks. The MIT-licensed source, tests and setup instructions are on GitHub.</p></section></div>
 </main>
 <footer><span>Designed & built by David Papp</span><span><a href="https://github.com/pappdavid/active-companion">Source &amp; README ↗</a> · Build <code id="build"></code></span></footer>
 <script id="trace-data" type="application/json">__TRACE_JSON__</script>
