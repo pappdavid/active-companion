@@ -101,6 +101,7 @@ def test_replay_question_picker_targets_cards_at_the_question_utterance():
 
 
 def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypatch):
+    from api.replay_stream import app as hosted_app
     from companion import llm
     from tools.build_demo import demo_data
 
@@ -109,7 +110,7 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
 
     monkeypatch.setattr(llm, 'generate_answer', denied)
     expected = demo_data('sse')['scenarios']
-    with TestClient(app) as client:
+    with TestClient(app) as client, TestClient(hosted_app) as hosted:
         before = client.get('/api/state').json()
         page = client.get('/replay')
         assert page.status_code == 200
@@ -117,8 +118,13 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
         assert '"name": "pilot_recap", "events": []' in page.text
         assert 'Our agreed pilot length is six weeks' not in page.text
         assert client.get('/api/replay/unknown/events').status_code == 404
+        assert hosted.get('/api/replay_stream', params={'name': 'unknown'}).status_code == 404
+        assert hosted.get('/api/state').status_code == 404
         for scenario in expected:
             response = client.get(f"/api/replay/{scenario['name']}/events")
+            streamed = hosted.get('/api/replay_stream', params={'name': scenario['name']})
+            assert streamed.headers['content-type'].startswith('text/event-stream')
+            assert streamed.text == response.text
             assert response.headers['content-type'].startswith('text/event-stream')
             frames = response.text.replace('\r\n', '\n').strip().split('\n\n')
             assert frames[-1].startswith('event: done')
@@ -128,6 +134,25 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
                 assert header == f'event: {kind}'
                 assert json.loads(payload.removeprefix('data: ')) == event
         assert client.get('/api/state').json() == before
+
+
+def test_demo_build_writes_an_sse_landing_page_and_offline_replay():
+    import subprocess
+    import sys
+    from pathlib import Path
+    from companion import config
+
+    subprocess.run([sys.executable, 'tools/build_demo.py'], cwd=config.ROOT, check=True)
+    deployment = json.loads((config.ROOT / 'vercel.json').read_text())
+    output = config.ROOT / deployment['outputDirectory']
+    assert Path('api/replay_stream.py') in map(Path, deployment['functions'])
+    with TestClient(app) as client:
+        landing = client.get('/')
+        assert landing.text == (output / 'index.html').read_text()
+    assert '"stream": true' in landing.text
+    assert '/api/replay_stream?name=' in landing.text
+    assert 'Our agreed pilot length is six weeks' not in landing.text
+    assert 'Our agreed pilot length is six weeks' in (output / 'offline.html').read_text()
 
 
 def test_model_cannot_cite_an_unknown_evidence_title(monkeypatch):

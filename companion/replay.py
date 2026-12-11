@@ -10,6 +10,11 @@ def scenario_paths():
     return {path.stem: path for path in sorted(config.SCENARIO_DIR.glob("*.json"))}
 
 
+def stream_data(build: str) -> dict:
+    return {"build": build, "stream": True,
+            "scenarios": [{"name": name, "events": []} for name in scenario_paths()]}
+
+
 def replay_events(scenario):
     pipe = CompanionPipeline(llm=None, use_embeddings=False)
     recorded = scenario.get("recorded_model")

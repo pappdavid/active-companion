@@ -1,0 +1,9 @@
+{
+  "framework": null,
+  "outputDirectory": "demo-dist",
+  "functions": {
+    "api/replay_stream.py": {
+      "includeFiles": "{companion,knowledge,scenarios}/**"
+    }
+  }
+}

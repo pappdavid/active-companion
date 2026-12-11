@@ -2,15 +2,19 @@
 import asyncio
 import json
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, HTMLResponse
 from sse_starlette.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from companion import config
 from companion.pipeline import CompanionPipeline
-from companion.replay import render_demo, replay_events, scenario_paths
+from companion.replay import render_demo, stream_data
+from companion.replay_api import router, scripted_events
 
 app = FastAPI(title="Active Companion")
+app.include_router(router)
+app.get("/api/replay/{name}/events")(scripted_events)
 
 _pipe = CompanionPipeline()
 _t = [0.0]   # synthetic meeting clock; each utterance advances it
@@ -63,31 +67,23 @@ async def events(request: type(None) = None):
     return EventSourceResponse(gen())
 
 
-@app.get("/api/replay/{name}/events")
-def scripted_events(name: str):
-    path = scenario_paths().get(name)
-    if path is None:
-        raise HTTPException(status_code=404, detail="Unknown scripted conversation")
-    scenario = json.loads(path.read_text())
-
-    def stream():
-        for event in replay_events(scenario):
-            yield {"event": "card" if event["card"] else "utterance", "data": json.dumps(event)}
-        yield {"event": "done", "data": ""}
-
-    return EventSourceResponse(stream())
+@app.get("/", response_class=HTMLResponse)
+def built_replay():
+    page = config.ROOT / "demo-dist" / "index.html"
+    if page.is_file():
+        return FileResponse(page, media_type="text/html")
+    return replay()
 
 
 @app.get("/replay", response_class=HTMLResponse)
 def replay():
-    return render_demo({"build": "FastAPI SSE", "stream": True,
-                        "scenarios": [{"name": name, "events": []} for name in scenario_paths()]})
+    return render_demo(stream_data("FastAPI SSE"))
 
 
 @app.get("/ui", response_class=HTMLResponse)
 def ui():
     return """<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Active Companion</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"><title>Active Companion</title>
 <style>
  body{background:#0e1117;color:#e6e6e6;font-family:system-ui,sans-serif;padding:24px}
  #cards .card{border-radius:14px;padding:18px 20px;background:#161b26;

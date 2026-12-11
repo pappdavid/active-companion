@@ -1,4 +1,4 @@
-"""Build a static, inference-free replay from the actual retrieval pipeline."""
+"""Build hosted SSE and offline scripted replay pages."""
 import json
 import subprocess
 import sys
@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from companion import config
-from companion.replay import render_demo, replay_events, scenario_paths
+from companion.replay import render_demo, replay_events, scenario_paths, stream_data
 
 
 def demo_data(build: str) -> dict:
@@ -19,9 +19,13 @@ def demo_data(build: str) -> dict:
 
 
 if __name__ == '__main__':
-    build = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=config.ROOT, text=True).strip()
+    build = subprocess.check_output(
+        ['git', 'log', '-1', '--format=%H', '--', '.', ':(exclude)demo-dist/**'],
+        cwd=config.ROOT, text=True,
+    ).strip()
     out = config.ROOT / 'demo-dist'
     out.mkdir(exist_ok=True)
-    (out / 'index.html').write_text(render_demo(demo_data(build)))
-    (out / 'release.json').write_text(json.dumps({'commit': build, 'mode': 'scripted-retrieval-replay', 'inference': False}))
-    print(f'Built {out} from {build}; no inference calls.')
+    (out / 'index.html').write_text(render_demo(stream_data(build)))
+    (out / 'offline.html').write_text(render_demo(demo_data(build)))
+    (out / 'release.json').write_text(json.dumps({'commit': build, 'mode': 'scripted-sse-replay', 'inference': False}))
+    print(f'Built SSE and offline replay pages in {out} from {build}.')

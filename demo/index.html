@@ -37,7 +37,8 @@ const labels={pilot_recap:'Pilot recap · Meeting memory',sales_negotiation:'Sal
 function element(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e;}
 function clock(start){return [Math.floor(start/60),Math.floor(start%60)].map(n=>String(n).padStart(2,'0')).join(':');}
 for(const s of data.scenarios){const option=element('option','',labels[s.name]||s.name);option.value=s.name;select.append(option);}
-select.value='sales_negotiation';document.getElementById('build').textContent=data.build.slice(0,12);
+if(data.scenarios.some(s=>s.name==='sales_negotiation'))select.value='sales_negotiation';
+document.getElementById('build').textContent=data.build.slice(0,12);
 if(data.stream){
  document.getElementById('delivery').textContent='FastAPI · SSE replay';
  document.getElementById('delivery-description').textContent='FastAPI runs the pipeline and streams the cards to this page.';
@@ -103,7 +104,7 @@ function advance(){
   status.textContent='Evidence card retrieved: '+c.title+'.';
  }else status.textContent='No card needed for this utterance.';
  transcriptSources.set(JSON.stringify(['Transcript · '+label,event.utterance]),utterance.id);
- if(position===scenario().events.length)status.textContent+=' Conversation complete. Restart or choose another scenario.';
+ if(!source&&position===scenario().events.length)status.textContent+=' Conversation complete. Restart or choose another scenario.';
  update();
 }
 function chooseScenario(){
@@ -115,10 +116,14 @@ function chooseScenario(){
  restart();
  status.textContent='Receiving the scripted conversation…';
  reset.disabled=true;
- const stream=new EventSource('/api/replay/'+encodeURIComponent(selected.name)+'/events');
+ const stream=new EventSource('/api/replay_stream?name='+encodeURIComponent(selected.name));
  source=stream;
  const receive=event=>{
-  if(source===stream)selected.events.push(JSON.parse(event.data));
+  if(source!==stream)return;
+  const received=JSON.parse(event.data);
+  selected.events.push(received);
+  if(received.question)showQuestions();
+  update();
  };
  stream.addEventListener('utterance',receive);
  stream.addEventListener('card',receive);
@@ -130,13 +135,15 @@ function chooseScenario(){
  stream.addEventListener('done',()=>{
   if(source!==stream)return;
   close();
-  showQuestions();
-  restart();
+  if(position===0)status.textContent='Ready to replay. All data is fictional.';
+  else if(position===selected.events.length)status.textContent+=' Conversation complete. Restart or choose another scenario.';
  });
  stream.onerror=()=>{
   if(source!==stream)return;
   close();
   selected.events=[];
+  showQuestions();
+  restart();
   status.textContent='The replay stream stopped. Select Restart to try again.';
  };
 }
