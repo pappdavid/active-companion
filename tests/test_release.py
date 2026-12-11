@@ -1,4 +1,5 @@
 """Release regressions for user-controlled text and a provider-free demo."""
+import asyncio
 import json
 import os
 os.environ['COMPANION_LLM_DISABLE'] = '1'
@@ -16,14 +17,13 @@ def test_http_rejects_malformed_utterances_without_mutating_state():
 
 
 def test_http_cards_cite_previously_submitted_utterances(monkeypatch):
-    import asyncio
     from companion import server
     from companion.pipeline import CompanionPipeline
 
     monkeypatch.setattr(server, '_pipe', CompanionPipeline(llm=None, use_embeddings=False))
     monkeypatch.setattr(server, '_state', {'cards': [], 'latest': None})
     monkeypatch.setattr(server, '_t', [0.0])
-    monkeypatch.setattr(server, '_queue', asyncio.Queue())
+    monkeypatch.setattr(server, '_cards_changed', asyncio.Condition())
     with TestClient(app) as client:
         passage = 'Our agreed pilot length is six weeks.'
         first = client.post('/api/utterance', json={'text': passage, 'speaker': 'Dana'})
@@ -32,6 +32,46 @@ def test_http_cards_cite_previously_submitted_utterances(monkeypatch):
         card = reply.json()['card']
         assert {'source': 'transcript', 'title': 'Transcript · Dana · 00:00', 'text': passage} in card['bullets']
         assert client.get('/api/state').json()['latest'] == card
+
+
+def test_live_stream_shares_cards_and_resumes_after_the_last_event(monkeypatch):
+    from companion import server
+    from companion.pipeline import CompanionPipeline
+
+    monkeypatch.setattr(server, '_pipe', CompanionPipeline(llm=None, use_embeddings=False))
+    monkeypatch.setattr(server, '_state', {'cards': [], 'latest': None})
+    monkeypatch.setattr(server, '_t', [0.0])
+    monkeypatch.setattr(server, '_cards_changed', asyncio.Condition())
+    monkeypatch.setattr(server, '_ingest_lock', asyncio.Lock())
+
+    async def run():
+        async def submit(text):
+            return (await server.utterance(server.Utterance(text=text)))['card']
+
+        def frame(number, card):
+            return {'event': 'card', 'id': str(number), 'data': json.dumps(card)}
+
+        streams = [(await server.events()).body_iterator for _ in range(2)]
+        pricing = await submit('What does it cost per seat?')
+        for stream in streams:
+            assert await asyncio.wait_for(anext(stream), 1) == frame(1, pricing)
+
+        pending = [asyncio.create_task(anext(stream)) for stream in streams]
+        steps = await submit('What are the next steps? Can you send us the contract by Friday?')
+        assert await asyncio.wait_for(asyncio.gather(*pending), 1) == [frame(2, steps)] * 2
+        for stream in streams:
+            await stream.aclose()
+
+        resumed = (await server.events(last_event_id=1)).body_iterator
+        assert await asyncio.wait_for(anext(resumed), 1) == frame(2, steps)
+        await resumed.aclose()
+
+        fresh = (await server.events()).body_iterator
+        assert await asyncio.wait_for(anext(fresh), 1) == frame(1, pricing)
+        assert await asyncio.wait_for(anext(fresh), 1) == frame(2, steps)
+        await fresh.aclose()
+
+    asyncio.run(run())
 
 
 def test_card_artifacts_escape_transcript_and_evidence():

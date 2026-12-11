@@ -1,8 +1,9 @@
 """FastAPI generative UI: /ui page, /events SSE stream, /api/state."""
 import asyncio
 import json
+from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 from fastapi.responses import FileResponse, HTMLResponse
 from sse_starlette.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,7 +20,7 @@ app.get("/api/replay/{name}/events")(scripted_events)
 _pipe = CompanionPipeline()
 _t = [0.0]   # synthetic meeting clock; each utterance advances it
 _state = {"cards": [], "latest": None}
-_queue: asyncio.Queue = asyncio.Queue()
+_cards_changed = asyncio.Condition()
 _ingest_lock = asyncio.Lock()
 
 
@@ -52,18 +53,30 @@ async def utterance(payload: Utterance):
             [{"speaker": payload.speaker, "text": text, "start": start, "end": end}])
         card = _pipe.cards[-1] if len(_pipe.cards) > before else None
         if card is not None:
-            _state["cards"].append(card)
-            _state["latest"] = card
-        await _queue.put(card)
+            async with _cards_changed:
+                _state["cards"].append(card)
+                _state["latest"] = card
+                _cards_changed.notify_all()
     return {"intent": card.get("intent") if card else None, "card": card}
 
 
 @app.get("/events")
-async def events(request: type(None) = None):
+async def events(last_event_id: Annotated[int | None, Header(ge=0)] = None):
+    cards = _state["cards"]
+    if last_event_id is None or last_event_id > len(cards):
+        cursor = max(0, len(cards) - 8)
+    else:
+        cursor = last_event_id
+
     async def gen():
+        nonlocal cursor
         while True:
-            card = await _queue.get()
-            yield {"event": "card", "data": json.dumps(card or {})}
+            async with _cards_changed:
+                await _cards_changed.wait_for(lambda: cursor < len(cards))
+                card = cards[cursor]
+                cursor += 1
+            yield {"event": "card", "id": str(cursor), "data": json.dumps(card)}
+
     return EventSourceResponse(gen())
 
 
@@ -118,5 +131,4 @@ function addCard(c){
 }
 const es=new EventSource('/events');
 es.addEventListener('card',e=>addCard(JSON.parse(e.data)));
-fetch('/api/state').then(r=>r.json()).then(s=>s.cards.slice(-8).reverse().forEach(addCard));
 </script></body></html>"""

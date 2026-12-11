@@ -27,7 +27,7 @@ curl -X POST http://127.0.0.1:8734/api/utterance \
   -d '{"speaker":"prospect","text":"What does it cost per seat?"}'
 ```
 
-The live FastAPI UI shares one meeting session across its connections. Run the live server on loopback with fictional utterances.
+The live FastAPI UI shares one meeting session across its connections. Each tab loads the latest eight cards and receives new cards as they arrive.
 
 `requirements-lock.txt` pins the tested server/test environment; `requirements-server.txt` and `requirements-dev.txt` list the minimal direct dependency sets. CI runs the deterministic suite, scenario evaluation and replay build without provider access.
 
