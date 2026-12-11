@@ -38,7 +38,7 @@ python tools/build_demo.py
 python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 ```
 
-Open `http://127.0.0.1:8735/offline.html` for the offline replay. Choose a fictional scenario, then step through its utterances or select **Jump to a scripted question** to see its card and the preceding conversation. In **Pilot recap · Meeting memory**, the final question cites the answer given by the prospect at 00:14, even after that passage leaves the intent window. Select the citation to jump to the original utterance. Knowledge bullets name their source notes.
+Open `http://127.0.0.1:8735/offline.html` for the offline replay. Choose a fictional scenario, then step through its utterances or select **Jump to a scripted question** to see its card and the preceding conversation. The final **Pilot recap · Meeting memory** question cites the pilot length at 00:14, even after that passage leaves the intent window. The final **Support · Objections & contacts** question cites the success manager at 00:38. Select a transcript citation to jump to the original utterance. Knowledge bullets name their source notes.
 
 With FastAPI running, open `http://127.0.0.1:8734/` to try the built SSE page. The page reads utterances and cards from `GET /api/replay_stream?name=<scenario>` on its own origin. Each stream runs a fresh pipeline with the model disabled. Vercel serves the built page from `demo-dist/` and the scripted stream from `api/replay_stream.py`. `release.json` identifies the source commit.
 
@@ -75,4 +75,4 @@ The final Pilot recap card shows a **Recorded model response**. The replay runs 
 
 ## Verification
 
-CI requires all **17 gold moments across five scenarios**, including the exact transcript passage cited in Pilot recap.
+CI requires all **17 gold moments across five scenarios**, including the exact transcript passages cited in Pilot recap and Support.

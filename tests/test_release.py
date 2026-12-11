@@ -97,6 +97,11 @@ def test_replay_question_picker_targets_cards_at_the_question_utterance():
     assert question['card']['trigger_excerpt'] == question['utterance']
     sales = next(s for s in data['scenarios'] if s['name'] == 'sales_negotiation')
     assert [i for i, event in enumerate(sales['events'], 1) if event['question']] == [3, 5, 9]
+    support = next(s for s in data['scenarios'] if s['name'] == 'support_escalation')
+    earlier, follow_up = support['events'][-2:]
+    assert follow_up['question']
+    assert {'source': 'transcript', 'title': 'Transcript · agent · 00:38',
+            'text': earlier['utterance']} in follow_up['card']['bullets']
     assert '<select id="question">' in render_demo(data)
 
 
