@@ -25,10 +25,12 @@ async (page) => {
         const scenario = page.getByLabel('Choose a conversation');
         const question = page.getByLabel('Jump to a scripted question');
         const ready = page.getByText('Ready to replay. All data is fictional.');
+        const restart = page.getByRole('button', {name: 'Restart'});
         const trace = [];
         for (const name of await scenario.locator('option').evaluateAll(options => options.map(o => o.value))) {
           await scenario.selectOption(name);
           await ready.waitFor();
+          check(await question.locator('option').first().isDisabled(), 'The picker prompt can clear a question without moving the replay');
           const questions = await question.locator('option').evaluateAll(options => options.slice(1).map(o => Number(o.value)));
           for (const position of questions) {
             await question.selectOption(String(position));
@@ -48,12 +50,15 @@ async (page) => {
           await scenario.selectOption(name);
           await ready.waitFor();
           await question.selectOption({index: await question.locator('option').count() - 1});
+          if (width === 390) {
+            check(await page.locator('#cards').evaluate(cards => cards.scrollHeight === cards.clientHeight),
+              'Evidence cards require a second vertical scroll on mobile');
+          }
           await page.getByRole('link', {name: title, exact: true}).first().click();
           check((await page.locator('.utterance:target').innerText()).includes(passage), 'Citation linked to a different passage');
-        }
-        if (width === 390) {
-          check(await page.locator('#cards').evaluate(cards => cards.scrollHeight === cards.clientHeight),
-            'Evidence cards require a second vertical scroll on mobile');
+          await restart.click();
+          check(await page.locator('#transcript .utterance, #cards .card').count() === 0, 'Restart left the previous answer visible');
+          check(!(new URL(page.url()).hash), 'Restart left the previous citation in the address');
         }
         traces.push(trace);
       }

@@ -141,7 +141,7 @@ def test_recorded_model_response_keeps_the_cited_transcript_bullet(monkeypatch):
 
 
 def test_replay_question_picker_targets_cards_at_the_question_utterance():
-    from tools.build_demo import demo_data, render_demo
+    from tools.build_demo import demo_data
 
     data = demo_data('questions')
     pilot = next(s for s in data['scenarios'] if s['name'] == 'pilot_recap')
@@ -155,7 +155,6 @@ def test_replay_question_picker_targets_cards_at_the_question_utterance():
     assert follow_up['question']
     assert {'source': 'transcript', 'title': 'Transcript · agent · 00:38',
             'text': earlier['utterance']} in follow_up['card']['bullets']
-    assert '<select id="question">' in render_demo(data)
 
 
 def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypatch):

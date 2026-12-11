@@ -48,14 +48,28 @@ let position=0, source=null;
 const transcriptSources=new Map();
 function scenario(){return data.scenarios.find(s=>s.name===select.value);}
 function showQuestions(){
- question.replaceChildren(new Option('Choose a question…',''));
+ const prompt=new Option('Choose a question…','');
+ prompt.disabled=true;
+ question.replaceChildren(prompt);
  scenario().events.forEach((event,index)=>{
   if(event.question)question.add(new Option(clock(event.start)+' · '+event.utterance,index+1));
  });
  question.disabled=question.options.length===1;
 }
 function update(){question.value=scenario().events[position-1]?.question?position:'';document.getElementById('progress').textContent=position+' / '+scenario().events.length+' utterances';next.disabled=position>=scenario().events.length;}
-function restart(){position=0;transcriptSources.clear();transcript.replaceChildren();cards.replaceChildren();const t=element('div','empty','');t.append(element('strong','','Listen for the signal.'),element('p','','Step through the conversation or jump to a scripted question.'));transcript.append(t);const c=element('div','empty','');c.append(element('strong','','Evidence, when it helps.'),element('p','','Cards appear when the pipeline detects a useful intent. Each snippet names its source.'));cards.append(c);status.textContent='Ready to replay. All data is fictional.';update();}
+function restart(){
+ if(transcript.querySelector('.utterance:target'))history.replaceState(null,'',location.pathname+location.search);
+ position=0;
+ transcriptSources.clear();
+ const t=element('div','empty','');
+ t.append(element('strong','','Listen for the signal.'),element('p','','Step through the conversation or jump to a scripted question.'));
+ transcript.replaceChildren(t);
+ const c=element('div','empty','');
+ c.append(element('strong','','Evidence, when it helps.'),element('p','','Cards appear when the pipeline detects a useful intent. Each snippet names its source.'));
+ cards.replaceChildren(c);
+ status.textContent='Ready to replay. All data is fictional.';
+ update();
+}
 function recordedResponse(response){
  const section=element('section','recorded',''), list=element('ul','','');
  section.append(element('h4','','Recorded model response'),list);
