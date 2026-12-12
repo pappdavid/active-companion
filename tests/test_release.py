@@ -298,3 +298,19 @@ def test_long_turns_keep_the_text_and_reject_large_bodies_without_echo(monkeypat
         card = client.post('/api/utterance', json={'text': text}).json()['card']
         assert card['trigger_text'] == text
         assert card['trigger_excerpt'] == text[-220:]
+
+
+def test_scripted_evidence_groups_related_hits_and_names_missing_answers():
+    from tools.build_demo import demo_data
+
+    samples = {s['name']: s['events'] for s in demo_data('topics')['scenarios']}
+    for events in samples.values():
+        topics = [e['topic'] for e in events if e['question']]
+        assert len(topics) == len(set(topics))
+    price = samples['support_escalation'][4]['card']
+    assert price['gap'] == 'No price found in these notes.'
+    assert not price['bullets'] and len(price['related']) == 3
+    webhook = samples['technical_discussion'][0]['card']
+    assert webhook['bullets'][0]['text'].startswith('Webhooks:')
+    assert any('Austin' in b['text'] for b in webhook['related'])
+    assert samples['sales_negotiation'][-1]['card']['gap'] == 'No agreement on Friday found.'

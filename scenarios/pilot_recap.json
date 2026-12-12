@@ -4,7 +4,7 @@
     {"speaker": "rep", "start": 0, "end": 4, "text": "Thanks for making time to talk through the trial."},
     {"speaker": "prospect", "start": 14, "end": 19, "text": "Our agreed pilot length is six weeks, with one warehouse taking part."},
     {"speaker": "rep", "start": 36, "end": 40, "text": "I'll jot that down while we look at the sample dashboard."},
-    {"speaker": "prospect", "start": 64, "end": 70, "text": "Before next steps, what pilot length did we agree on, and where will we run it?"}
+    {"speaker": "prospect", "start": 64, "end": 70, "topic": "Pilot length", "text": "Before next steps, what pilot length did we agree on, and where will we run it?"}
   ],
   "gold": [
     {"t": 70, "intent": "next_steps", "evidence": {

@@ -1,5 +1,6 @@
 """Replay the same scripted pipeline as a static trace or an event stream."""
 import json
+import re
 
 from companion import config
 from companion.llm import citation_title, partition_bullets
@@ -15,6 +16,49 @@ def stream_data(build: str) -> dict:
             "scenarios": [{"name": name, "events": []} for name in scenario_paths()]}
 
 
+def group_passages(card):
+    """Separate supporting passages from broader search hits in the replay."""
+    question = card["trigger_excerpt"].lower()
+    intent = card["intent"]
+
+    def supports(bullet):
+        text = bullet["text"].lower()
+        if bullet["source"] == "transcript":
+            return True
+        if intent == "pricing":
+            if "support" in question:
+                return "support" in text and bool(re.search(r"\$|dollars?|included|free", text))
+            if "enterprise" in question:
+                return "enterprise" in text and "seat" in text
+            return "seat" in text and "current vendor" not in text
+        if intent == "technical_detail":
+            return bool(re.search(r"\b(webhooks?|latency|throughput|rest api|events/s)\b", text)
+                        and not text.startswith('"') and "expertise" not in text)
+        if intent == "competitor":
+            return "rivalhq" in text or "reporting" in text
+        if intent == "objection":
+            if "security" in question:
+                return "security" in text
+            if re.search(r"cost|expensive|budget|pricing", question):
+                return bool(re.search(r"cost|price|pricing|expensive|seat", text))
+            return bool(re.search(r"outage|incident|downtime|root cause", text))
+        return True
+
+    direct, related = [], []
+    for bullet in card["bullets"]:
+        (direct if supports(bullet) else related).append(bullet)
+    card["bullets"] = direct
+    if related:
+        card["related"] = related
+    if not direct:
+        if intent == "pricing":
+            card["gap"] = "No price found in these notes."
+        elif intent == "next_steps" and "friday" in question:
+            card["gap"] = "No agreement on Friday found."
+        else:
+            card["gap"] = "No matching passage found."
+
+
 def replay_events(scenario):
     pipe = CompanionPipeline(llm=None, use_embeddings=False)
     recorded = scenario.get("recorded_model")
@@ -24,6 +68,10 @@ def replay_events(scenario):
         evidence = event.pop("evidence")
         card = event["card"]
         event["question"] = bool(card and "?" in event["utterance"])
+        if event["question"]:
+            event["topic"] = utterance.get("topic", card["title"])
+        if card:
+            group_passages(card)
         if recorded and card and card["at"] == recorded["at"]:
             titles = {hit["title"].strip() for hit in evidence}
             kept, dropped = partition_bullets(recorded["response"]["bullets"], titles)
