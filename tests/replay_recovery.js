@@ -153,6 +153,13 @@ async page => {
     await status('Partial replay');
     check(await page.locator('.utterance').count() === 3 && await page.locator('#cards h3').isVisible(),
       'Interruption removed the current turn');
+    const earlyEnd = frames.slice(0, 3).join('\n\n') + '\n\nevent: done\ndata: {}\n\n';
+    await page.route(stream, route => route.fulfill({contentType: 'text/event-stream', body: earlyEnd}), {times: 1});
+    await page.locator('#retry').click();
+    await page.locator('#problem').filter({hasText: 'stream stopped early'}).or(
+      page.locator('#status').filter({hasText: 'Complete'})).waitFor();
+    check(await page.locator('#retry').isEnabled() && await page.locator('#retry').isVisible(),
+      'Short retry marked a partial meeting complete');
     await page.locator('#retry').click();
     await page.locator('#progress').filter({hasText: '3 / 9 turns'}).waitFor();
     check(await page.locator('#count').textContent() === '2 sources', 'Retry lost the price sources');

@@ -73,6 +73,25 @@ async (page, base = 'http://127.0.0.1:8736/demos/active-companion/') => {
       await toggle.click();
       await page.waitForURL(sales);
       await card.waitFor();
+
+      // A saved page can contain valid frames but end before the active card.
+      await page.goto(saved);
+      const shortCopy = await page.evaluate(() => {
+        const trace = JSON.parse(document.getElementById('trace-data').textContent);
+        trace.scenarios.find(s => s.name === 'sales_negotiation').events.length = 2;
+        return '<script id="trace-data" type="application/json">' + JSON.stringify(trace) + '</script>';
+      });
+      await page.route('**/offline.html*', route => route.fulfill({
+        contentType: 'text/html', body: shortCopy,
+      }), {times: 2});
+      await page.goto(sales);
+      await page.locator('#progress').filter({hasText: '3 / 9 turns'}).waitFor();
+      await toggle.click();
+      check(page.url() === sales && await card.isVisible(), 'Short saved copy removed the pricing card');
+      await message.filter({hasText: 'Offline replay unavailable'}).waitFor();
+      await toggle.click();
+      await page.waitForURL(saved);
+      check(await card.isVisible() && !await message.textContent(), 'Retry lost the turn or kept a stale warning');
     }
     // Keep an in-flight switch from taking over after cancellation or Restart.
     for (const action of ['Escape', 'Restart', 'Meeting']) {

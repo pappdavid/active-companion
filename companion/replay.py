@@ -12,8 +12,11 @@ def scenario_paths():
 
 
 def stream_data(build: str) -> dict:
-    return {"build": build, "stream": True,
-            "scenarios": [{"name": name, "events": []} for name in scenario_paths()]}
+    scenarios = []
+    for name, path in scenario_paths().items():
+        turns = len(json.loads(path.read_text())["utterances"])
+        scenarios.append({"name": name, "turns": turns, "events": []})
+    return {"build": build, "stream": True, "scenarios": scenarios}
 
 
 def group_passages(card):

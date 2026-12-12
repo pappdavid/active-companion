@@ -181,7 +181,7 @@ def test_scripted_sse_matches_static_replay_without_touching_live_state(monkeypa
         assert page.status_code == 200
         assert embedded_trace(page.text) == {
             'build': 'FastAPI SSE', 'stream': True,
-            'scenarios': [{'name': scenario['name'], 'events': []} for scenario in expected],
+            'scenarios': [{'name': s['name'], 'turns': len(s['events']), 'events': []} for s in expected],
         }
         assert client.get('/api/replay/unknown/events').status_code == 404
         assert hosted.get('/api/replay_stream', params={'name': 'unknown'}).status_code == 404
@@ -217,7 +217,7 @@ def test_demo_build_writes_an_sse_landing_page_and_offline_replay(tmp_path, monk
     trace = demo_data('test-build')
     assert embedded_trace(landing.text) == {
         'build': 'test-build', 'stream': True,
-        'scenarios': [{'name': scenario['name'], 'events': []} for scenario in trace['scenarios']],
+        'scenarios': [{'name': s['name'], 'turns': len(s['events']), 'events': []} for s in trace['scenarios']],
     }
     assert embedded_trace((output / 'offline.html').read_text()) == trace
 
