@@ -10,7 +10,7 @@ async function main() {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH});
   try {
     const files = ['release_browser.js'];
-    if (!process.argv[2]) files.push('replay_browser.js', 'replay_layout.js', 'replay_recovery.js', 'replay_file.js');
+    if (!process.argv[2]) files.push('replay_browser.js', 'replay_layout.js', 'replay_recovery.js', 'replay_file.js', 'replay_switch.js');
     for (const filename of files) {
       const callback = runInThisContext(readFileSync(join(__dirname, filename), 'utf8'), {filename});
       const context = await browser.newContext();
