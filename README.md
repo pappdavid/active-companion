@@ -27,7 +27,7 @@ curl -X POST http://127.0.0.1:8734/api/utterance \
   -d '{"speaker":"prospect","text":"What does it cost per seat?"}'
 ```
 
-The live FastAPI UI shares one meeting session across its connections. Each tab loads the latest eight cards and receives new cards as they arrive. **Read full turn** expands long questions. The endpoint accepts up to 4,000 text characters and limits the request body to 64 KiB.
+The live FastAPI UI shares one meeting session across its connections. Choose **Scripted replay** to open the fictional meetings. Each tab loads the latest eight cards and receives new cards as they arrive. **Read full turn** expands long questions. The endpoint accepts up to 4,000 text characters and limits the request body to 64 KiB.
 
 `requirements-lock.txt` pins the tested server/test environment; `requirements-server.txt` and `requirements-dev.txt` list the minimal direct dependency sets. CI runs the deterministic suite, scenario evaluation and replay build without provider access.
 
@@ -40,9 +40,9 @@ python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 
 With FastAPI running, open `http://127.0.0.1:8734/`. Choose **Check pilot length** to see which recorded claim cites the earlier six-week agreement. Follow the 00:14 link, then **back to evidence** to return to the same citation.
 
-Select a **Meeting** and a **Question**, then confirm with the filled button. Each question row also opens its answer directly. Choose **Sales → Show pricing** to compare two quotes, or **Support → 00:43** to find the success manager at 00:38. The source count covers distinct titles on the current card. **Other search matches** holds broader hits grouped by topic and wording.
+Select a **Meeting** and a **Question**, then confirm with the filled button. Each question row also opens its answer directly. Choose **Sales → Show pricing** to compare two quotes, or **Support → 00:43** to find the success manager at 00:38. The source count covers distinct titles supporting the current turn. Earlier questions and unrelated remarks stay available under **Other search matches**.
 
-**Next turn** advances once. **Earlier cards** expands one past result at a time. **Restart** clears the meeting. The URL keeps the meeting, turn and selected passage across reloads and mode changes. The streamed page preloads the saved trace for **Offline replay**. If the stream stops, **Retry** keeps the received turns visible until the replacement arrives.
+**Next turn** advances once. **Earlier cards** expands one past result at a time. **Restart** clears the meeting. The URL keeps the meeting, turn and selected passage across reloads and mode changes, including when you copy a local file link. The streamed page preloads the saved trace for **Offline replay**. If the stream stops, **Retry** keeps received turns visible and retries a missing saved copy. If the preload fails, **Offline replay** links directly to the saved page.
 
 For the saved replay alone, open `http://127.0.0.1:8735/offline.html` on the static server above or open `demo-dist/offline.html` directly. Both pages use the local styles, scripts and fonts in `assets/` and read the portfolio’s saved colour profile.
 
