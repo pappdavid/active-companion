@@ -60,7 +60,7 @@ function replay() {
   // Keep the saved trace in memory so switching modes needs no second navigation.
   async function preload() {
     try {
-      const response = await fetch('./offline.html');
+      const response = await fetch('./offline.html', {cache: 'no-store'});
       if (!response.ok) return;
       const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
       const trace = JSON.parse(doc.getElementById('trace-data').textContent);
@@ -80,8 +80,8 @@ function replay() {
     byId('runtime').textContent = offline ? 'Browser' : 'Python';
     byId('delivery').textContent = offline ? 'Offline replay' : 'Streamed replay';
     changeMode.textContent = offline ? '[streamed replay]' : '[offline replay]';
-    changeMode.hidden = localFile || !saved;
-    fallback.hidden = !saved;
+    changeMode.hidden = localFile;
+    fallback.hidden = localFile;
     const url = new URL(offline ? './index.html' : './offline.html', location.href);
     url.search = location.search;
     url.hash = location.hash;
@@ -401,15 +401,18 @@ function replay() {
   }
 
   function switchMode(event) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    // Without a cached trace the link can still open the saved document directly.
+    if (!saved || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (!saved) return;
     history.pushState(null, '', changeMode.href);
     restore();
     select.focus();
   }
   changeMode.onclick = fallback.onclick = switchMode;
-  retry.onclick = () => connect(true);
+  retry.onclick = () => {
+    if (!saved) preload();
+    connect(true);
+  };
   question.onchange = () => {
     pending = Number(question.value);
     actions();

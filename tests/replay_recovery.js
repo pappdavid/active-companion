@@ -82,6 +82,35 @@ async page => {
         }
       }
 
+      // Lose the first preload and the stream together. The saved URL still works.
+      const savedPage = '**/offline.html';
+      const interrupt = route => route.fulfill({
+        contentType: 'text/event-stream', body: 'event: card\ndata: null\n\n',
+      });
+      await page.route(stream, interrupt, {times: 3});
+      for (const retry of [false, true]) {
+        await page.route(savedPage, route => route.abort(), {times: 1});
+        await page.goto(sales + '&turn=3');
+        await status('Stream interrupted');
+        check(await page.locator('#switch').isVisible() && await page.locator('#fallback').isVisible(),
+          'A failed preload hid the saved replay');
+        if (retry) {
+          const loaded = page.waitForResponse(r => r.url() === base + 'offline.html' && r.ok());
+          await page.locator('#retry').click();
+          await loaded;
+          await status('Stream interrupted');
+          await page.context().setOffline(true);
+        }
+        try {
+          await page.locator('#fallback').click();
+          await page.locator('#progress').filter({hasText: '3 / 9 turns'}).waitFor();
+          check((await page.locator('#cards h3').innerText()).includes('Pricing'),
+            'Saved replay lost the requested Sales turn');
+        } finally {
+          await page.context().setOffline(false);
+        }
+      }
+
       // Fail a fresh stream with the network disconnected. No navigation can fetch a fallback.
       await page.goto(sales);
       await status('Ready');
