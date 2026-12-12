@@ -53,28 +53,38 @@ function clock(seconds) {
 }
 
 function signal(node, state, message) {
-  node.className = (node.id === 'status' ? 'dp-badge' : 'dp-status') + ' dp-' + state;
+  node.className = 'dp-status dp-' + state;
   node.replaceChildren(element('span', 'dp-dot'), message);
 }
 
-function recordedResponse(response) {
+function citation(title, target, id) {
+  const link = element(target ? 'a' : 'span', 'source', title);
+  if (target) {
+    link.id = id;
+    link.href = '#' + target;
+  }
+  return link;
+}
+
+function recordedResponse(response, sources, prefix) {
   const section = element('section', 'recorded');
   section.append(element('h4', 'dp-cap', 'Recorded model response'));
-  for (const bullet of [...response.kept, ...response.dropped]) {
+  for (const [i, bullet] of [...response.kept, ...response.dropped].entries()) {
     const row = element('div', 'dp-entry');
     const label = element('span', '');
     signal(label, bullet.title ? 'ok' : 'warn', bullet.title ? 'Kept' : 'Dropped');
     row.append(label, element('p', '', bullet.text),
-      element('span', 'dp-muted', bullet.title || bullet.reason));
+      bullet.title ? citation(bullet.title, sources.get(bullet.title), prefix + '-kept-' + i)
+        : element('span', 'dp-muted', bullet.reason));
     section.append(row);
   }
   return section;
 }
 
-function evidenceCard(card, event) {
+function evidenceCard(card, event, prefix) {
   const article = element('article', 'card');
   const head = element('header', 'dp-entry');
-  const mode = card.mode === 'llm' ? 'LLM' : 'Retrieval';
+  const mode = card.mode === 'llm' ? 'Model answer at ' : 'Notes found at ';
   const at = event ? event.speaker + ' · ' + clock(event.start) : '';
   head.append(element('h3', '', card.title));
   if (event) head.append(element('div', 'meta', at));
@@ -88,19 +98,29 @@ function evidenceCard(card, event) {
     full.append(element('summary', 'dp-cap', 'Read full turn'), element('p', '', text));
     head.append(full);
   }
-  head.append(element('div', 'mode', mode + ' · ' + clock(card.at)));
+  if (card.bullets.length) head.append(element('div', 'mode', mode + clock(card.at)));
   article.append(head);
-  for (const bullet of card.bullets) {
-    const row = element('div', 'dp-entry bullet');
-    const target = transcriptSources.get(JSON.stringify([bullet.title, bullet.text]));
-    const title = bullet.source === 'knowledge' ? 'Knowledge · ' + bullet.title : bullet.title;
-    const citation = element(target ? 'a' : 'span', 'source', title);
-    if (target) citation.href = '#' + target;
-    row.append(citation, element('p', '', bullet.text));
-    article.append(row);
+  const sources = new Map();
+  function addBullets(container, bullets) {
+    for (const [i, bullet] of bullets.entries()) {
+      const row = element('div', 'dp-entry bullet');
+      const target = transcriptSources.get(JSON.stringify([bullet.title, bullet.text]));
+      if (target) sources.set(bullet.title, target);
+      const title = bullet.source === 'knowledge' ? 'Knowledge · ' + bullet.title : bullet.title;
+      const id = prefix + (container === article ? '-source-' : '-related-') + i;
+      row.append(citation(title, target, id), element('p', '', bullet.text));
+      container.append(row);
+    }
   }
+  addBullets(article, card.bullets);
   if (card.gap) article.append(element('p', 'dp-entry gap', card.gap));
-  if (event?.recorded_model) article.append(recordedResponse(event.recorded_model));
+  if (card.related?.length) {
+    const related = element('details', 'related');
+    related.append(element('summary', 'dp-cap', 'Other search matches (' + card.related.length + ')'));
+    addBullets(related, card.related);
+    article.append(related);
+  }
+  if (event?.recorded_model) article.append(recordedResponse(event.recorded_model, sources, prefix));
   return article;
 }
 
@@ -134,241 +154,3 @@ const topics = {
   pricing: 'Pricing', competitor: 'Competitors', contact_lookup: 'Contacts',
   technical_detail: 'API details', objection: 'Objections', next_steps: 'Next steps',
 };
-
-function replay() {
-  if (data.stream && location.protocol === 'file:') {
-    location.replace('./offline.html');
-    return;
-  }
-  if (/^[0-9a-f]{7,40}$/.test(data.build)) {
-    byId('build').textContent = data.build.slice(0, 7);
-    byId('revision').hidden = false;
-  }
-  byId('delivery').textContent = data.stream ? 'FastAPI · SSE replay' : 'Offline replay · Saved cards';
-  if (!data.stream) {
-    byId('runtime').textContent = 'Browser';
-    byId('switch').href = './index.html';
-    byId('switch').textContent = '[streamed replay]';
-    byId('switch').hidden = location.protocol === 'file:';
-  }
-
-  const select = byId('scenario');
-  const question = byId('question');
-  const table = byId('questions');
-  const next = byId('next');
-  const reset = byId('reset');
-  const jump = byId('jump');
-  const status = byId('status');
-  const earlier = byId('earlier');
-  const historyPanel = byId('history');
-  const turn = byId('turn');
-  let stream;
-  let events = [];
-  let position = 0;
-  let upcoming;
-
-  for (const scenario of data.scenarios) {
-    select.add(new Option(labels[scenario.name] || scenario.name, scenario.name));
-  }
-  select.value = 'sales_negotiation';
-
-  function showQuestions() {
-    const prompt = new Option('Jump to a question…', '');
-    prompt.disabled = true;
-    question.replaceChildren(prompt);
-    const body = table.tBodies[0];
-    body.replaceChildren();
-    events.forEach((event, index) => {
-      if (!event.question) return;
-      const time = clock(event.start);
-      question.add(new Option(time + ' · ' + topics[event.intent] + ' — ' + event.utterance, index + 1));
-      const row = body.insertRow();
-      row.insertCell().textContent = time;
-      const button = element('button', '');
-      const title = element('strong', '');
-      title.append(topics[event.intent], element('span', '', '[show]'));
-      button.append(title, event.utterance);
-      button.onclick = () => goTo(index + 1);
-      row.insertCell().append(button);
-    });
-    question.disabled = question.options.length === 1;
-  }
-
-  function update() {
-    const current = events[position - 1];
-    const finished = !stream && events.length > 0 && position === events.length;
-    question.value = current?.question ? position : '';
-    upcoming = events.findIndex((event, i) => i >= position && event.question);
-    jump.hidden = upcoming < 0;
-    jump.disabled = upcoming < 0;
-    if (upcoming >= 0) {
-      const topic = topics[events[upcoming].intent];
-      jump.textContent = 'Show ' + (topic.startsWith('API') ? topic : topic.toLowerCase());
-    }
-    next.disabled = position >= events.length;
-    next.hidden = next.disabled;
-    byId('actions').hidden = next.hidden && jump.hidden;
-    reset.disabled = !!stream;
-    reset.hidden = !position && (!!events.length || !!stream);
-    next.classList.toggle('dp-primary', jump.hidden && !next.disabled);
-    reset.classList.toggle('dp-primary', next.disabled && !stream);
-    byId('progress').textContent = events.length ? position + ' / ' + events.length + ' turns' : '';
-    table.hidden = !!position || question.disabled;
-    turn.hidden = !current || !!current.card;
-    if (!turn.hidden) {
-      turn.replaceChildren(element('div', 'meta', current.speaker + ' · ' + clock(current.start)),
-        element('p', '', current.utterance));
-    }
-    const cardCount = cards.childElementCount + earlier.childElementCount;
-    if (cardCount) {
-      heading.textContent = 'Evidence cards';
-      count.textContent = cardCount + ' retrieved';
-    } else if (position) {
-      heading.textContent = 'Current turn';
-      count.textContent = 'No evidence yet';
-    } else {
-      heading.textContent = 'Scripted questions';
-      count.textContent = question.disabled ? '' : (question.options.length - 1) + ' available';
-    }
-    document.querySelector('.conversation').hidden = !position;
-    if (stream) signal(status, 'info', 'Receiving conversation…');
-    else if (finished) signal(status, 'ok', 'Complete');
-    else if (!position) signal(status, 'ok', 'Ready to replay');
-    else if (current.card) signal(status, 'ok', topics[current.intent]);
-    else signal(status, 'info', 'Listening');
-  }
-
-  function clearReplay() {
-    if (location.hash.includes('-utterance-') || location.hash === '#result-title') {
-      history.replaceState(null, '', location.href.split('#')[0]);
-    }
-    position = 0;
-    transcriptSources.clear();
-    transcript.replaceChildren();
-    cards.replaceChildren();
-    earlier.replaceChildren();
-    historyPanel.open = false;
-    historyPanel.hidden = true;
-    empty.hidden = true;
-  }
-
-  function advance() {
-    const event = events[position++];
-    const label = event.speaker + ' · ' + clock(event.start);
-    const row = element('article', 'utterance');
-    row.id = select.value + '-utterance-' + position;
-    row.tabIndex = -1;
-    const head = element('header', '');
-    head.append(element('span', '', clock(event.start)), element('b', '', event.speaker),
-      element('span', 'signal', topics[event.intent] || 'No intent'));
-    row.append(head, element('p', '', event.utterance));
-    const back = element('a', 'return', '[back to evidence]');
-    back.href = '#result-title';
-    row.append(back);
-    transcript.append(row);
-    if (event.card) {
-      if (cards.firstElementChild) {
-        earlier.prepend(cards.firstElementChild);
-        historyPanel.hidden = false;
-        historyPanel.open = false;
-      }
-      cards.append(evidenceCard(event.card, event));
-    }
-    transcriptSources.set(JSON.stringify(['Transcript · ' + label, event.utterance]), row.id);
-  }
-
-  function goTo(target) {
-    clearReplay();
-    while (position < target) advance();
-    update();
-    byId('result-title').focus({preventScroll: true});
-    const stacked = matchMedia('(max-width: 999px)').matches;
-    byId('result-title').scrollIntoView({block: stacked ? 'start' : 'nearest'});
-  }
-
-  function chooseScenario() {
-    stream?.close();
-    clearReplay();
-    events = data.scenarios[select.selectedIndex].events;
-    if (!data.stream) {
-      showQuestions();
-      update();
-      return;
-    }
-    events.length = 0;
-    const connection = new EventSource('/api/replay_stream?name=' + encodeURIComponent(select.value));
-    stream = connection;
-    showQuestions();
-    update();
-    empty.hidden = false;
-    empty.textContent = 'Loading questions from the transcript…';
-
-    function receive(event) {
-      if (stream !== connection) return;
-      let frame;
-      try {
-        frame = JSON.parse(event.data);
-      } catch {
-        finish(true);
-        return;
-      }
-      events.push(frame);
-      if (frame.question) showQuestions();
-      empty.hidden = true;
-      update();
-    }
-    function finish(failed) {
-      if (stream !== connection) return;
-      connection.close();
-      stream = null;
-      if (failed) {
-        clearReplay();
-        events.length = 0;
-      }
-      showQuestions();
-      update();
-      empty.hidden = events.length > 0;
-      if (empty.hidden) return;
-      signal(status, failed ? 'err' : 'warn', failed ? 'Stream interrupted' : 'No turns received');
-      empty.textContent = 'Select Restart to try again or open the offline replay.';
-    }
-    connection.addEventListener('utterance', receive);
-    connection.addEventListener('card', receive);
-    connection.addEventListener('done', () => finish(false));
-    connection.onerror = () => finish(true);
-  }
-
-  byId('results').addEventListener('click', event => {
-    const link = event.target.closest('a');
-    if (!link) return;
-    const row = byId(link.hash.slice(1));
-    requestAnimationFrame(() => {
-      if (matchMedia('(min-width: 1000px)').matches) {
-        byId('results').scrollIntoView({block: 'start'});
-      }
-      row.scrollIntoView({block: 'nearest'});
-    });
-  });
-  question.onchange = () => goTo(Number(question.value));
-  jump.onclick = () => goTo(upcoming + 1);
-  next.onclick = () => {
-    advance();
-    update();
-    if (next.disabled) reset.focus();
-  };
-  reset.onclick = () => {
-    if (!events.length) {
-      select.focus();
-      chooseScenario();
-      return;
-    }
-    clearReplay();
-    update();
-    jump.focus();
-  };
-  select.onchange = chooseScenario;
-  chooseScenario();
-}
-
-if (data.live) liveSession();
-else replay();

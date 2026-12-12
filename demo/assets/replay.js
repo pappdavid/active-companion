@@ -1,0 +1,416 @@
+'use strict';
+
+const hasText = value => typeof value === 'string' && value.trim().length > 0;
+const timestamp = value => Number.isFinite(value) && value >= 0;
+const listOf = (items, valid) => Array.isArray(items) && items.every(valid);
+
+function validFrame(type, frame) {
+  if (!frame || !timestamp(frame.start) || !hasText(frame.utterance) ||
+      !hasText(frame.speaker) || typeof frame.question !== 'boolean') return false;
+  const {card, intent, recorded_model: recording} = frame;
+  if (type === 'utterance') return card === null && intent === null && !frame.question && !recording;
+  const passage = item => hasText(item?.title) && hasText(item.text) &&
+    ['knowledge', 'transcript'].includes(item.source);
+  if (!hasText(intent) || !Object.hasOwn(topics, intent) || card?.intent !== intent ||
+      !hasText(card.title) || !timestamp(card.at) || !hasText(card.trigger_excerpt) ||
+      !listOf(card.bullets, passage) || (card.related !== undefined && !listOf(card.related, passage)) ||
+      (card.gap !== undefined && !hasText(card.gap)) ||
+      (frame.topic !== undefined && !hasText(frame.topic))) return false;
+  return !recording || (listOf(recording.kept, b => hasText(b?.text) && hasText(b.title)) &&
+    listOf(recording.dropped, b => hasText(b?.text) && hasText(b.reason)));
+}
+
+function replay() {
+  const localFile = location.protocol === 'file:';
+  if (localFile && data.stream) {
+    location.replace('./offline.html' + location.search + location.hash);
+    return;
+  }
+  if (/^[0-9a-f]{7,40}$/.test(data.build)) {
+    byId('build').textContent = data.build.slice(0, 7);
+    byId('revision').hidden = false;
+  }
+
+  const select = byId('scenario');
+  const question = byId('question');
+  const table = byId('questions');
+  const next = byId('next');
+  const reset = byId('reset');
+  const jump = byId('jump');
+  const status = byId('status');
+  const earlier = byId('earlier');
+  const historyPanel = byId('history');
+  const turn = byId('turn');
+  const changeMode = byId('switch');
+  const fallback = byId('fallback');
+  const retry = byId('retry');
+  const notice = byId('notice');
+  const title = byId('result-title');
+  const scenarios = data.scenarios;
+  for (const {name} of scenarios) select.add(new Option(labels[name] || name, name));
+
+  let saved = data.stream ? null : scenarios;
+  let meeting, offline, stream, failure;
+  let events = [];
+  let position = 0;
+  let requested = 0;
+  let pending = 0;
+
+  // Keep the saved trace in memory so switching modes needs no second navigation.
+  async function preload() {
+    try {
+      const response = await fetch('./offline.html');
+      if (!response.ok) return;
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const trace = JSON.parse(doc.getElementById('trace-data').textContent);
+      if (trace.stream || (data.build !== 'FastAPI SSE' && trace.build !== data.build)) return;
+      if (!scenarios.every(({name}) => {
+        const sample = trace.scenarios.find(s => s.name === name);
+        return sample?.events.length && sample.events.every(e => validFrame(e.card ? 'card' : 'utterance', e));
+      })) return;
+      saved = trace.scenarios;
+      delivery();
+    } catch {
+      // The current stream is independent of the saved page.
+    }
+  }
+
+  function delivery() {
+    byId('runtime').textContent = offline ? 'Browser' : 'Python';
+    byId('delivery').textContent = offline ? 'Offline replay' : 'Streamed replay';
+    changeMode.textContent = offline ? '[streamed replay]' : '[offline replay]';
+    changeMode.hidden = localFile || !saved;
+    fallback.hidden = !saved;
+    const url = new URL(offline ? './index.html' : './offline.html', location.href);
+    url.search = location.search;
+    url.hash = location.hash;
+    changeMode.href = fallback.href = url.href;
+  }
+
+  function remember(clearHash = false, origin = null) {
+    const url = new URL(location.href);
+    const state = {meeting, turn: requested || position};
+    if (!localFile) {
+      url.searchParams.set('meeting', meeting);
+      url.searchParams.set('turn', state.turn);
+      if (clearHash) url.searchParams.delete('from');
+      if (origin) url.searchParams.set('from', origin);
+    }
+    if (clearHash) url.hash = '';
+    history.replaceState(state, '', url);
+    delivery();
+  }
+
+  function showQuestions() {
+    const prompt = new Option('Choose a question…', '');
+    prompt.disabled = true;
+    question.replaceChildren(prompt);
+    const body = table.tBodies[0];
+    body.replaceChildren();
+    events.forEach((event, index) => {
+      if (!event.question) return;
+      const time = clock(event.start);
+      const topic = event.topic || topics[event.intent];
+      question.add(new Option(time + ' · ' + topic, index + 1));
+      const row = body.insertRow();
+      row.insertCell().textContent = time;
+      const button = element('button', '');
+      const label = element('strong', '');
+      label.append(topic, element('span', '', '[show]'));
+      button.append(label, event.utterance);
+      button.onclick = () => move(index + 1, true);
+      row.insertCell().append(button);
+    });
+    if (!pending) pending = events.findIndex((e, i) => i >= position && e.question) + 1;
+    question.value = pending || '';
+    question.disabled = question.options.length === 1;
+  }
+
+  function actions() {
+    const finished = !stream && !failure && position === events.length;
+    const chosen = events[pending - 1];
+    const restart = finished && !chosen;
+    jump.hidden = restart || (!chosen && !!position);
+    jump.disabled = !chosen;
+    const topic = chosen?.topic || topics[chosen?.intent];
+    jump.textContent = topic === 'Pilot length' ? 'Check pilot length'
+      : topic === 'RivalHQ' ? 'Show RivalHQ' : topic ? 'Show ' + topic.toLowerCase() : 'Show question';
+    next.disabled = position >= events.length;
+    next.classList.toggle('dp-primary', !chosen && !next.disabled);
+    reset.classList.toggle('dp-primary', restart);
+    reset.hidden = !position || (finished && !!chosen);
+    const parent = byId(restart ? 'actions' : 'state');
+    if (reset.parentElement !== parent) parent.append(reset);
+  }
+
+  function update() {
+    const current = events[position - 1];
+    const card = current?.card;
+    const received = events.length;
+    const complete = !stream && !failure;
+    select.value = meeting;
+    actions();
+    byId('progress').textContent = complete ? position + ' / ' + received + ' turns'
+      : received ? received + (received === 1 ? ' turn' : ' turns') + ' received' : '';
+    notice.hidden = !failure;
+    if (failure) {
+      signal(status, received ? 'warn' : 'err', failure);
+      byId('problem').textContent = stream ? 'Retrying the stream…' : failure + '.';
+      retry.textContent = received ? 'Retry' : 'Restart';
+      retry.disabled = !!stream;
+    } else if (stream) signal(status, 'info', 'Receiving turns…');
+    else if (position === received) signal(status, 'ok', 'Complete');
+    else if (!position) signal(status, 'ok', 'Ready to replay');
+    else if (card) signal(status, card.bullets.length ? 'ok' : 'warn', topics[card.intent]);
+    else signal(status, 'info', 'No match this turn');
+
+    table.hidden = !!position || question.disabled;
+    empty.hidden = !!position || !question.disabled || !!failure;
+    empty.textContent = stream ? 'Waiting for the first question…' : 'Use Next turn to read the meeting.';
+    byId('context').hidden = !position;
+    byId('location').textContent = labels[meeting] + ' · Turn ' + position;
+    if (card) {
+      heading.textContent = 'Evidence';
+      const n = new Set(card.bullets.map(b => b.title)).size;
+      count.textContent = n + (n === 1 ? ' source' : ' sources');
+    } else if (position) {
+      heading.textContent = 'Current turn';
+      count.textContent = 'No match this turn';
+    } else {
+      heading.textContent = 'Scripted questions';
+      count.textContent = question.disabled ? '' : (question.options.length - 1) + ' available';
+    }
+  }
+
+  function showTurn(target) {
+    position = target;
+    pending = 0;
+    transcriptSources.clear();
+    transcript.replaceChildren();
+    cards.replaceChildren();
+    earlier.replaceChildren();
+    historyPanel.open = false;
+    document.querySelector('.conversation').hidden = !target;
+    turn.hidden = true;
+    events.slice(0, target).forEach((event, i) => {
+      const time = clock(event.start);
+      const row = element('article', 'utterance');
+      row.id = meeting + '-utterance-' + (i + 1);
+      row.tabIndex = -1;
+      const head = element('header', '');
+      head.append(element('span', '', time), element('b', '', event.speaker));
+      if (event.intent) head.append(element('span', 'signal', topics[event.intent]));
+      const back = element('a', 'return', '[back to evidence]');
+      back.href = '#result-title';
+      row.append(head, element('p', '', event.utterance), back);
+      transcript.append(row);
+
+      if (event.card) {
+        const article = evidenceCard(event.card, event, meeting + '-' + (i + 1));
+        if (i + 1 === target) cards.append(article);
+        else {
+          const past = element('details', 'past');
+          past.name = 'past';
+          const summary = element('summary', '');
+          const line = element('span', '');
+          line.append(element('span', 'dp-muted', time), element('span', '', event.speaker),
+            element('b', '', event.topic || topics[event.intent]));
+          summary.append(line);
+          past.append(summary, article);
+          earlier.prepend(past);
+        }
+      } else if (i + 1 === target) {
+        turn.hidden = false;
+        turn.replaceChildren(element('div', 'meta', event.speaker + ' · ' + time),
+          element('p', '', event.utterance));
+      }
+      const source = 'Transcript · ' + event.speaker + ' · ' + time;
+      transcriptSources.set(JSON.stringify([source, event.utterance]), row.id);
+    });
+    const total = earlier.childElementCount;
+    historyPanel.hidden = !total;
+    historyPanel.querySelector('summary').textContent = total + ' earlier card' + (total === 1 ? '' : 's');
+    showQuestions();
+    update();
+  }
+
+  function move(target, focusResult = false) {
+    if (select.value !== meeting || target > events.length) return;
+    requested = 0;
+    showTurn(target);
+    remember(true);
+    if (focusResult) {
+      title.focus({preventScroll: true});
+      title.scrollIntoView({block: matchMedia('(max-width: 999px)').matches ? 'start' : 'nearest'});
+    } else if (!target) {
+      (jump.disabled ? select : jump).focus();
+    } else if (next.disabled) reset.focus({preventScroll: true});
+  }
+
+  function focusFragment() {
+    const target = byId(location.hash.slice(1));
+    if (!target || (!target.matches('.utterance, a.source'))) return;
+    // Chromium can resolve the initial fragment before its streamed row exists.
+    if (!target.matches(':target')) {
+      const url = new URL(location.href);
+      history.replaceState(history.state, '', url.href.split('#')[0]);
+      location.replace(url.href);
+    }
+    const origin = byId(localFile ? target.querySelector('.return')?.hash.slice(1)
+      : new URL(location.href).searchParams.get('from'));
+    const link = target.matches('a.source') ? target
+      : origin?.matches('a.source') && origin.hash === location.hash ? origin
+        : [...document.querySelectorAll('a.source')].find(a => a.hash === location.hash);
+    if (!link) return;
+    for (let parent = link.parentElement; parent; parent = parent.parentElement) {
+      if (parent.matches('details')) parent.open = true;
+    }
+    const row = byId(link.hash.slice(1));
+    row.querySelector('.return').href = '#' + link.id;
+    target.focus({preventScroll: true});
+    if (target === row && !link.closest('.past') && matchMedia('(min-width: 1000px)').matches) {
+      byId('results').scrollIntoView({block: 'start'});
+      row.scrollIntoView({block: 'nearest'});
+    } else target.scrollIntoView({block: 'center'});
+  }
+
+  function restoreTurn() {
+    // Older passage links have a speaker turn but no triggering turn.
+    const passage = location.hash.match(/-utterance-(\d+)$/);
+    if (!requested && passage) {
+      const row = events[Number(passage[1]) - 1];
+      if (row) {
+        const source = 'Transcript · ' + row.speaker + ' · ' + clock(row.start);
+        requested = events.findIndex(e => e.card?.bullets.some(b => b.title === source)) + 1;
+      }
+    }
+    const target = Math.min(requested, events.length);
+    requested = 0;
+    showTurn(target);
+    remember();
+    requestAnimationFrame(focusFragment);
+  }
+
+  function connect(retrying = false) {
+    stream?.close();
+    const connection = new EventSource('/api/replay_stream?name=' + encodeURIComponent(meeting));
+    stream = connection;
+    const buffer = retrying ? [] : events;
+    update();
+
+    function finish(failed) {
+      if (stream !== connection) return;
+      connection.close();
+      stream = null;
+      if (failed || !buffer.length || (retrying && buffer.length < events.length)) {
+        failure = events.length ? 'Partial replay' : failed ? 'Stream interrupted' : 'No turns received';
+        update();
+        return;
+      }
+      failure = '';
+      if (retrying || requested || (!position && location.hash.includes('-utterance-'))) {
+        requested ||= position;
+        events = buffer;
+        restoreTurn();
+        if (retrying) (position ? title : select).focus();
+      } else update();
+    }
+
+    function receive(event) {
+      if (stream !== connection) return;
+      let frame;
+      try {
+        frame = JSON.parse(event.data);
+      } catch {
+        finish(true);
+        return;
+      }
+      if (!validFrame(event.type, frame)) return finish(true);
+      buffer.push(frame);
+      if (retrying) return;
+      if (requested === events.length) restoreTurn();
+      else {
+        if (frame.question) showQuestions();
+        update();
+      }
+    }
+    connection.addEventListener('utterance', receive);
+    connection.addEventListener('card', receive);
+    connection.addEventListener('done', () => finish(false));
+    connection.onerror = () => finish(true);
+  }
+
+  function load(name, target, savedMode) {
+    stream?.close();
+    stream = null;
+    failure = '';
+    meeting = name;
+    offline = savedMode;
+    requested = target;
+    events = offline ? saved.find(s => s.name === meeting).events : [];
+    if (offline) restoreTurn();
+    else {
+      showTurn(0);
+      remember();
+      connect();
+    }
+  }
+
+  function restore() {
+    const params = new URL(location.href).searchParams;
+    const cited = location.hash.slice(1).split('-utterance-')[0];
+    const query = localFile ? history.state?.meeting ?? meeting : params.get('meeting');
+    const name = scenarios.find(s => s.name === query || labels[s.name]?.toLowerCase() === query)?.name
+      || scenarios.find(s => s.name === cited)?.name || 'pilot_recap';
+    const raw = localFile ? history.state?.turn ?? position : params.get('turn');
+    const target = Number.isSafeInteger(Number(raw)) && Number(raw) > 0 ? Number(raw) : 0;
+    const savedMode = location.pathname.endsWith('/offline.html');
+    if (name !== meeting || offline !== savedMode || target !== (requested || position)) {
+      load(name, target, savedMode);
+    } else {
+      select.value = meeting;
+      question.value = pending || '';
+      delivery();
+      requestAnimationFrame(focusFragment);
+    }
+  }
+
+  function switchMode(event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (!saved) return;
+    history.pushState(null, '', changeMode.href);
+    restore();
+    select.focus();
+  }
+  changeMode.onclick = fallback.onclick = switchMode;
+  retry.onclick = () => connect(true);
+  question.onchange = () => {
+    pending = Number(question.value);
+    actions();
+  };
+  jump.onclick = () => move(pending, true);
+  next.onclick = () => move(position + 1);
+  reset.onclick = () => move(0);
+  select.onchange = () => {
+    const url = new URL(location.href);
+    url.hash = '';
+    if (!localFile) url.searchParams.delete('from');
+    history.replaceState(null, '', url);
+    load(select.value, 0, offline);
+  };
+  byId('results').addEventListener('click', event => {
+    const link = event.target.closest('a.source');
+    if (!link) return;
+    remember(false, link.id);
+    byId(link.hash.slice(1)).querySelector('.return').href = '#' + link.id;
+    requestAnimationFrame(focusFragment);
+  });
+  window.addEventListener('popstate', restore);
+  window.addEventListener('pageshow', () => setTimeout(restore, 0));
+  if (!saved) preload();
+  restore();
+}
+
+if (data.live) liveSession();
+else replay();

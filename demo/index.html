@@ -23,9 +23,7 @@
     <span id="revision" hidden>BUILD: <b id="build"></b></span>
     <span class="dp-extra">RUNTIME: <b id="runtime">Python</b></span>
     <a class="dp-extra" href="https://davidpapp.dev/">NODE: <b>davidpapp.dev</b></a>
-    <a class="dp-hud-end dp-status dp-ok" href="https://github.com/pappdavid/active-companion">
-      <span class="dp-dot"></span>github.com/pappdavid<span class="repo">/active-companion</span>
-    </a>
+    <a class="dp-hud-end" href="https://github.com/pappdavid/active-companion">GitHub / active-companion</a>
   </header>
   <nav class="dp-nav" aria-label="Portfolio">
     <span class="dp-prompt" aria-hidden="true">[J/K: nav] &gt;</span>
@@ -52,24 +50,24 @@
           <p class="dp-lead"><span class="dp-prompt" aria-hidden="true">&gt; </span><span id="lead">Pick a question to find notes and quotes from a fictional meeting.</span></p>
           <div class="dp-stack" id="replay">
             <label class="dp-field">Meeting
-              <select id="scenario"></select>
+              <select id="scenario" autocomplete="off"></select>
             </label>
             <label class="dp-field">Question
-              <select id="question" disabled></select>
+              <select id="question" autocomplete="off" disabled></select>
             </label>
             <div class="dp-actions" id="actions">
               <button class="dp-btn dp-primary" id="jump" disabled>Show question</button>
-              <button class="dp-btn" id="next" disabled>Next utterance</button>
+              <button class="dp-btn" id="next" disabled>Next turn</button>
             </div>
           </div>
-          <div class="dp-row state">
+          <div class="dp-row state" id="state">
             <span id="status" role="status" aria-live="polite"></span>
             <span class="dp-muted" id="progress"></span>
             <button class="dp-btn" id="reset" hidden>Restart</button>
           </div>
           <div class="dp-row delivery">
             <span id="delivery"></span>
-            <a id="switch" href="./offline.html">[offline replay]</a>
+            <a id="switch" href="./offline.html" hidden>[offline replay]</a>
           </div>
         </section>
 
@@ -77,6 +75,16 @@
           <div class="dp-cap dp-row" id="result-title" tabindex="-1">
             <h2 id="heading">Scripted questions</h2>
             <span id="count" class="dp-muted"></span>
+            <div class="dp-row" id="context" hidden>
+              <span id="location"></span><a href="#scenario">[back to controls]</a>
+            </div>
+          </div>
+          <div id="notice" class="dp-entry" hidden>
+            <p id="problem" role="alert"></p>
+            <div class="dp-row">
+              <button id="retry" class="dp-btn">Retry</button>
+              <a id="fallback" hidden>[offline replay]</a>
+            </div>
           </div>
           <div id="empty" class="dp-entry dp-muted" hidden></div>
           <table class="dp-table" id="questions" aria-label="Scripted questions" hidden>
@@ -87,12 +95,13 @@
           <div id="cards" aria-live="polite"></div>
           <details id="history" hidden>
             <summary class="dp-cap">Earlier cards</summary>
+            <a class="to-transcript" href="#lines">[go to transcript]</a>
             <div id="earlier"></div>
           </details>
         </section>
 
         <section class="conversation" aria-labelledby="lines" hidden>
-          <h2 class="dp-command" id="lines">Transcript</h2>
+          <h2 class="dp-command" id="lines" tabindex="-1">Transcript</h2>
           <div id="transcript" aria-live="polite"></div>
         </section>
       </div>
@@ -102,5 +111,6 @@
 
   <script id="trace-data" type="application/json">__TRACE_JSON__</script>
   <script src="./assets/companion.js"></script>
+  <script src="./assets/replay.js"></script>
 </body>
 </html>
