@@ -58,9 +58,9 @@ function replay() {
   let pending = 0;
 
   // Keep the saved trace in memory so switching modes needs no second navigation.
-  async function preload() {
+  async function preload(url = './offline.html', signal) {
     try {
-      const response = await fetch('./offline.html', {cache: 'no-store'});
+      const response = await fetch(url, {cache: 'no-store', signal});
       if (!response.ok) return;
       const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
       const trace = JSON.parse(doc.getElementById('trace-data').textContent);
@@ -69,8 +69,7 @@ function replay() {
         const sample = trace.scenarios.find(s => s.name === name);
         return sample?.events.length && sample.events.every(e => validFrame(e.card ? 'card' : 'utterance', e));
       })) return;
-      saved = trace.scenarios;
-      delivery();
+      if (!signal?.aborted) saved = trace.scenarios;
     } catch {
       // The current stream is independent of the saved page.
     }
@@ -257,6 +256,7 @@ function replay() {
 
   function move(target, focusResult = false) {
     if (select.value !== meeting || target > events.length) return;
+    cancelSwitch();
     requested = 0;
     showTurn(target);
     remember(true);
@@ -314,16 +314,44 @@ function replay() {
     requestAnimationFrame(focusFragment);
   }
 
+  function openStream(onFrame, onEnd) {
+    const connection = new EventSource('/api/replay_stream?name=' + encodeURIComponent(meeting));
+    let closed = false;
+    function close() {
+      closed = true;
+      connection.close();
+    }
+    function finish(failed) {
+      if (closed) return;
+      close();
+      onEnd(failed);
+    }
+    function receive(event) {
+      if (closed) return;
+      let frame;
+      try {
+        frame = JSON.parse(event.data);
+      } catch {
+        finish(true);
+        return;
+      }
+      if (!validFrame(event.type, frame)) return finish(true);
+      onFrame(frame);
+    }
+    connection.addEventListener('utterance', receive);
+    connection.addEventListener('card', receive);
+    connection.addEventListener('done', () => finish(false));
+    connection.onerror = () => finish(true);
+    return {close};
+  }
+
   function connect(retrying = false) {
     stream?.close();
-    const connection = new EventSource('/api/replay_stream?name=' + encodeURIComponent(meeting));
-    stream = connection;
+    stream = openStream(receive, finish);
     const buffer = retrying ? [] : events;
     update();
 
     function finish(failed) {
-      if (stream !== connection) return;
-      connection.close();
       stream = null;
       if (failed || !buffer.length || (retrying && buffer.length < events.length)) {
         failure = events.length ? 'Partial replay' : failed ? 'Stream interrupted' : 'No turns received';
@@ -339,16 +367,7 @@ function replay() {
       } else update();
     }
 
-    function receive(event) {
-      if (stream !== connection) return;
-      let frame;
-      try {
-        frame = JSON.parse(event.data);
-      } catch {
-        finish(true);
-        return;
-      }
-      if (!validFrame(event.type, frame)) return finish(true);
+    function receive(frame) {
       buffer.push(frame);
       if (retrying) return;
       if (requested === events.length) restoreTurn();
@@ -357,13 +376,10 @@ function replay() {
         update();
       }
     }
-    connection.addEventListener('utterance', receive);
-    connection.addEventListener('card', receive);
-    connection.addEventListener('done', () => finish(false));
-    connection.onerror = () => finish(true);
   }
 
   function load(name, target, savedMode) {
+    cancelSwitch();
     stream?.close();
     stream = null;
     failure = '';
@@ -400,16 +416,68 @@ function replay() {
     }
   }
 
-  function switchMode(event) {
-    // Without a cached trace the link can still open the saved document directly.
-    if (!saved || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    history.pushState(null, '', changeMode.href);
-    restore();
-    select.focus();
+  // Leave the active meeting and its history entry intact until the destination is ready.
+  let switching;
+  function cancelSwitch() {
+    switching?.abort();
+    switching = null;
+    byId('switch-message').textContent = '';
+    byId('fallback-message').textContent = '';
   }
+
+  function switchMode(event) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (switching) return;
+    cancelSwitch();
+    const message = byId(event.currentTarget.id + '-message');
+    const controller = new AbortController();
+    switching = controller;
+    const mode = offline ? 'Streamed' : 'Offline';
+
+    function finish(available, replacement) {
+      if (controller.signal.aborted) return;
+      switching = null;
+      if (!available) {
+        message.textContent = mode + ' replay unavailable. Try again when connected.';
+        return;
+      }
+      cancelSwitch();
+      history.pushState(null, '', changeMode.href);
+      if (replacement) {
+        offline = false;
+        requested = position;
+        events = replacement;
+        restoreTurn();
+      } else {
+        restore();
+      }
+      select.focus();
+    }
+
+    if (!offline && saved) return finish(true);
+    if (!navigator.onLine) return finish(false);
+    message.textContent = 'Loading ' + mode.toLowerCase() + ' replay…';
+    if (offline) {
+      const frames = [];
+      const source = openStream(frame => frames.push(frame), failed => {
+        finish(!failed && frames.length === events.length, frames);
+      });
+      controller.signal.addEventListener('abort', source.close, {once: true});
+    } else {
+      preload(changeMode.href, controller.signal).then(() => finish(!!saved));
+    }
+  }
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && switching) cancelSwitch();
+    if (event.key === 'Enter' && event.repeat && event.target.matches('#switch, #fallback')) {
+      event.preventDefault();
+    }
+  });
   changeMode.onclick = fallback.onclick = switchMode;
   retry.onclick = () => {
+    cancelSwitch();
     if (!saved) preload();
     connect(true);
   };
