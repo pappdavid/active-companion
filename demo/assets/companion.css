@@ -13,6 +13,9 @@
 .controls .dp-field { grid-template-columns: 10ch minmax(0, 1fr); align-items: center; }
 .controls select { text-overflow: ellipsis; border-color: var(--dp-border); }
 .controls select:hover { border-color: var(--dp-accent-muted); }
+@media (min-width: 481px) and (max-width: 540px) {
+  .controls .dp-title { font-size: 36px; }
+}
 .controls .dp-actions { gap: var(--sp-2); }
 .controls .dp-btn { padding-inline: var(--sp-3); }
 .state { min-height: 36px; }
@@ -20,8 +23,13 @@
 .delivery { justify-content: space-between; }
 .state, .delivery { font-size: var(--fs-micro); }
 .delivery { border-top: var(--dp-rule); padding-top: var(--sp-3); color: var(--dp-text-dim); }
-.delivery a, .results a { text-decoration: none; }
-.delivery a:hover, .results a:hover { text-decoration: underline; }
+.delivery a { text-decoration: none; }
+.delivery a:hover { text-decoration: underline; }
+.results a.source {
+  color: var(--dp-accent);
+  padding-block: var(--sp-1);
+  text-decoration: underline;
+}
 
 .results .dp-cap h2, .conversation h2 { color: var(--dp-accent); font-weight: var(--w-bold); }
 .results .dp-table { font-size: var(--fs-micro); line-height: var(--lh-body); }
@@ -29,7 +37,7 @@
 .results .dp-table thead th { padding-block: 7px; border-bottom-style: dashed; }
 .results .dp-table td { border-bottom-style: solid; }
 .results .dp-table :is(th,td) { padding-inline: 14px; }
-.results .dp-table td:first-child { color: var(--dp-text-dim); font-size: var(--fs-micro); }
+.results .dp-table td:first-child { color: var(--dp-text-dim); }
 .results .dp-table tr:last-child td { border: 0; }
 .results button {
   width: 100%;

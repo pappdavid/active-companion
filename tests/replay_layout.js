@@ -41,7 +41,7 @@ async page => {
       await page.locator('#cards a').press('Enter');
       await page.locator('.utterance:target:focus').waitFor();
       await fits('Pilot citation');
-      await page.locator('.return').press('Enter');
+      await page.locator('.utterance:target .return').press('Enter');
       check(await page.locator('#result-title:focus').count() === 1, 'Return missed evidence');
       await page.locator('#switch').click();
       await ready();

@@ -85,7 +85,7 @@ function evidenceCard(card, event) {
     const row = element('div', 'dp-entry bullet');
     const target = transcriptSources.get(JSON.stringify([bullet.title, bullet.text]));
     const title = bullet.source === 'knowledge' ? 'Knowledge · ' + bullet.title : bullet.title;
-    const citation = element(target ? 'a' : 'span', 'source ' + bullet.source, title);
+    const citation = element(target ? 'a' : 'span', 'source', title);
     if (target) citation.href = '#' + target;
     row.append(citation, element('p', '', bullet.text));
     article.append(row);
@@ -253,6 +253,9 @@ function replay() {
     head.append(element('span', '', clock(event.start)), element('b', '', event.speaker),
       element('span', 'signal', topics[event.intent] || 'No intent'));
     row.append(head, element('p', '', event.utterance));
+    const back = element('a', 'return', '[back to evidence]');
+    back.href = '#result-title';
+    row.append(back);
     transcript.append(row);
     if (event.card) {
       if (cards.firstElementChild) {
@@ -330,10 +333,6 @@ function replay() {
     const link = event.target.closest('a');
     if (!link) return;
     const row = byId(link.hash.slice(1));
-    document.querySelector('.return')?.remove();
-    const back = element('a', 'return', '[back to evidence]');
-    back.href = '#result-title';
-    row.append(back);
     requestAnimationFrame(() => {
       if (matchMedia('(min-width: 1000px)').matches) {
         byId('results').scrollIntoView({block: 'start'});
