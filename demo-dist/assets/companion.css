@@ -16,6 +16,8 @@
 .delivery { justify-content: space-between; }
 .state, .delivery { font-size: var(--fs-micro); }
 .delivery { border-top: var(--dp-rule); color: var(--dp-text-dim); }
+.mode-message:empty { position: absolute; }
+.mode-message:not(:empty) { flex-basis: 100%; color: var(--warn); font-size: var(--fs-micro); }
 .delivery a { text-decoration: none; }
 .delivery a:hover { text-decoration: underline; }
 .results a.source {
