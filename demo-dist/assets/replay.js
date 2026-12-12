@@ -65,9 +65,9 @@ function replay() {
       const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
       const trace = JSON.parse(doc.getElementById('trace-data').textContent);
       if (trace.stream || (data.build !== 'FastAPI SSE' && trace.build !== data.build)) return;
-      if (!scenarios.every(({name}) => {
+      if (!scenarios.every(({name, turns}) => {
         const sample = trace.scenarios.find(s => s.name === name);
-        return sample?.events.length && sample.events.every(e => validFrame(e.card ? 'card' : 'utterance', e));
+        return sample?.events.length === turns && sample.events.every(e => validFrame(e.card ? 'card' : 'utterance', e));
       })) return;
       if (!signal?.aborted) saved = trace.scenarios;
     } catch {
@@ -347,13 +347,15 @@ function replay() {
 
   function connect(retrying = false) {
     stream?.close();
+    const scenario = scenarios.find(s => s.name === meeting);
+    const expected = scenario.turns ?? scenario.events.length;
     stream = openStream(receive, finish);
     const buffer = retrying ? [] : events;
     update();
 
     function finish(failed) {
       stream = null;
-      if (failed || !buffer.length || (retrying && buffer.length < events.length)) {
+      if (failed || buffer.length !== expected) {
         failure = events.length ? 'Partial replay' : failed ? 'Stream interrupted' : 'No turns received';
         update();
         return;
@@ -471,7 +473,8 @@ function replay() {
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && switching) cancelSwitch();
-    if (event.key === 'Enter' && event.repeat && event.target.matches('#switch, #fallback')) {
+    // A turn can move focus from Next to Restart or from Restart to a question.
+    if (event.key === 'Enter' && event.repeat && event.target.matches('#meeting button, #switch, #fallback')) {
       event.preventDefault();
     }
   });
