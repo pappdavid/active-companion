@@ -49,23 +49,23 @@
       <div class="dp-body dp-grid workbench">
         <section class="dp-stack controls" aria-labelledby="name">
           <h1 class="dp-title" id="name">Active Companion</h1>
-          <p class="dp-lead"><span class="dp-prompt" aria-hidden="true">&gt; </span><span id="lead">Pick a question from a fictional meeting to find the answer in notes and earlier remarks.</span></p>
+          <p class="dp-lead"><span class="dp-prompt" aria-hidden="true">&gt; </span><span id="lead">Trace a fictional meeting question to the notes and remarks behind it.</span></p>
           <div class="dp-stack" id="replay">
-            <label class="dp-field">Choose a conversation
-              <select id="scenario"></select>
+            <label class="dp-field">Meeting
+              <select id="scenario" aria-label="Choose a conversation"></select>
             </label>
-            <label class="dp-field">Jump to a scripted question
-              <select id="question" disabled></select>
+            <label class="dp-field">Question
+              <select id="question" aria-label="Jump to a scripted question" disabled></select>
             </label>
             <div class="dp-actions">
               <button class="dp-btn dp-primary" id="jump" disabled>First question</button>
               <button class="dp-btn" id="next" disabled>Next utterance</button>
-              <button class="dp-btn" id="reset" disabled>Restart</button>
             </div>
           </div>
           <div class="dp-row state">
             <span id="status" role="status" aria-live="polite"></span>
             <span class="dp-muted" id="progress"></span>
+            <button class="dp-btn" id="reset" hidden>Restart</button>
           </div>
           <div class="dp-row delivery">
             <span id="delivery"></span>

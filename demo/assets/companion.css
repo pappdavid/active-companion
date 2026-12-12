@@ -10,27 +10,37 @@
   .workbench { grid-template-rows: auto 1fr; }
   .results { grid-column: 2; grid-row: 1 / 3; }
 }
-.controls select { text-overflow: ellipsis; }
+.controls .dp-field { grid-template-columns: 10ch minmax(0, 1fr); align-items: center; }
+.controls select { text-overflow: ellipsis; border-color: var(--dp-border); }
+.controls select:hover { border-color: var(--dp-accent-muted); }
 .controls .dp-actions { gap: var(--sp-2); }
 .controls .dp-btn { padding-inline: var(--sp-3); }
-.state, .delivery { justify-content: space-between; font-size: var(--fs-micro); }
+.state { min-height: 36px; }
+.state #reset { margin-left: auto; font-size: var(--fs-micro); padding: 6px 8px; }
+.delivery { justify-content: space-between; }
+.state, .delivery { font-size: var(--fs-micro); }
 .delivery { border-top: var(--dp-rule); padding-top: var(--sp-3); color: var(--dp-text-dim); }
 .delivery a, .results a { text-decoration: none; }
 .delivery a:hover, .results a:hover { text-decoration: underline; }
 
 .results .dp-cap h2, .conversation h2 { color: var(--dp-accent); font-weight: var(--w-bold); }
-.results th:first-child { width: 8ch; }
+.results .dp-table { font-size: var(--fs-micro); line-height: var(--lh-body); }
+.results .dp-table tr > :first-child { width: 1%; white-space: nowrap; padding-right: 0; }
+.results .dp-table thead th { padding-block: 7px; border-bottom-style: dashed; }
+.results .dp-table td { border-bottom-style: solid; }
 .results .dp-table :is(th,td) { padding-inline: 14px; }
 .results .dp-table td:first-child { color: var(--dp-text-dim); font-size: var(--fs-micro); }
 .results .dp-table tr:last-child td { border: 0; }
 .results button {
+  width: 100%;
   background: none;
   padding: 0;
   color: inherit;
   text-align: left;
   border: 0;
 }
-.results button strong { display: block; color: var(--dp-accent); margin-bottom: var(--sp-1); }
+.results button strong span { font-size: var(--fs-micro); font-weight: var(--w-reg); }
+.results button strong { display: flex; justify-content: space-between; font-size: 15px; color: var(--dp-accent); margin-bottom: var(--sp-1); }
 .results button:hover strong { text-decoration: underline; text-underline-offset: 4px; }
 .results .trigger { color: var(--dp-text-dim); font-size: var(--fs-micro); }
 .results .card + .card { border-top: var(--dp-rule); }
@@ -49,9 +59,15 @@
 .utterance { padding: var(--sp-3); font-size: var(--fs-meta); border-top: var(--dp-rule); }
 .utterance header b { color: var(--dp-text); }
 .utterance:target { background: var(--dp-bg-selected); box-shadow: inset 2px 0 var(--dp-accent); }
+.utterance:target header::after { content: 'Cited'; color: var(--dp-accent); }
+.utterance:target .signal { display: none; }
 .utterance .signal { margin-left: auto; }
 @media (max-width: 480px) {
   .dp-hud { gap: 4px; padding-inline: var(--gutter); }
+  .controls, #replay { gap: var(--sp-3); }
+  .controls .dp-field { grid-template-columns: 8ch minmax(0, 1fr); font-size: var(--fs-micro); }
   .controls .dp-btn { padding-inline: var(--sp-2); }
+  .controls .dp-actions { flex-direction: row; }
+  .state { gap: var(--sp-2); }
   .results .dp-table :is(th,td) { padding-inline: 10px; }
 }

@@ -53,7 +53,7 @@ function clock(seconds) {
 }
 
 function signal(node, state, message) {
-  node.className = 'dp-status dp-' + state;
+  node.className = (node.id === 'status' ? 'dp-badge' : 'dp-status') + ' dp-' + state;
   node.replaceChildren(element('span', 'dp-dot'), message);
 }
 
@@ -169,7 +169,9 @@ function replay() {
       const row = body.insertRow();
       row.insertCell().textContent = time;
       const button = element('button', '');
-      button.append(element('strong', '', topics[event.intent]), event.utterance);
+      const title = element('strong', '');
+      title.append(topics[event.intent], element('span', '', '[show]'));
+      button.append(title, event.utterance);
       button.onclick = () => goTo(index + 1);
       row.insertCell().append(button);
     });
@@ -183,9 +185,10 @@ function replay() {
     upcoming = events.findIndex((event, i) => i >= position && event.question);
     jump.hidden = upcoming < 0;
     jump.disabled = upcoming < 0;
-    jump.textContent = position ? 'Next question' : 'First question';
+    if (upcoming >= 0) jump.textContent = 'Show ' + topics[events[upcoming].intent].toLowerCase();
     next.disabled = position >= events.length;
     reset.disabled = !!stream;
+    reset.hidden = !position && (!!events.length || !!stream);
     next.classList.toggle('dp-primary', jump.hidden && !next.disabled);
     reset.classList.toggle('dp-primary', next.disabled && !stream);
     byId('progress').textContent = events.length ? position + ' / ' + events.length + ' turns' : '';
@@ -229,7 +232,10 @@ function replay() {
     clearReplay();
     while (position < target) advance();
     update();
-    heading.focus();
+    heading.focus({preventScroll: true});
+    if (matchMedia('(max-width: 999px)').matches) {
+      byId('results').scrollIntoView({block: 'start'});
+    }
   }
 
   function chooseScenario() {
@@ -278,6 +284,14 @@ function replay() {
     connection.onerror = () => finish(true);
   }
 
+  cards.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link) return;
+    requestAnimationFrame(() => {
+      const row = document.querySelector('.utterance:target');
+      row?.scrollIntoView({block: 'center'});
+    });
+  });
   question.onchange = () => goTo(Number(question.value));
   jump.onclick = () => goTo(upcoming + 1);
   next.onclick = () => {
@@ -289,6 +303,7 @@ function replay() {
     if (!events.length) return chooseScenario();
     clearReplay();
     update();
+    jump.focus();
   };
   select.onchange = chooseScenario;
   chooseScenario();
