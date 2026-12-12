@@ -2,7 +2,7 @@
 
 A transcript-driven meeting assistant by David Papp. It detects useful moments in a sliding conversation window and produces evidence cards from knowledge notes and earlier utterances. Each utterance is indexed with its speaker and start time for future moments. Complex questions can use an optional local model. If the model fails, the retrieval card stays.
 
-[Hosted scripted replay](https://active-companion-replay.vercel.app) · [Portfolio](https://davidpapp.dev) · MIT-licensed, see [LICENSE](LICENSE).
+[Browser replay](#browser-replay) · [Portfolio](https://davidpapp.dev) · MIT-licensed, see [LICENSE](LICENSE).
 
 ## Try it locally
 
@@ -27,7 +27,7 @@ curl -X POST http://127.0.0.1:8734/api/utterance \
   -d '{"speaker":"prospect","text":"What does it cost per seat?"}'
 ```
 
-The live FastAPI UI shares one meeting session across its connections. Each tab loads the latest eight cards and receives new cards as they arrive.
+The live FastAPI UI shares one meeting session across its connections. Each tab loads the latest eight cards and receives new cards as they arrive. **Read full turn** expands long questions. The endpoint accepts up to 4,000 text characters and limits the request body to 64 KiB.
 
 `requirements-lock.txt` pins the tested server/test environment; `requirements-server.txt` and `requirements-dev.txt` list the minimal direct dependency sets. CI runs the deterministic suite, scenario evaluation and replay build without provider access.
 
@@ -38,11 +38,13 @@ python tools/build_demo.py
 python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 ```
 
-With FastAPI running, open `http://127.0.0.1:8734/`. Choose **Show pricing** to compare the two Sales quotes, or **Next utterance** to step through the meeting. **Earlier cards** holds previous results. Use **Meeting** and **Question** to jump to any of the 15 scripted questions.
+With FastAPI running, open `http://127.0.0.1:8734/`. Choose **Check pilot length** to see which recorded claim cites the earlier six-week agreement. Follow the 00:14 link, then **back to evidence** to return to the same citation.
 
-For **Pilot recap** at 01:04, follow **Transcript · prospect · 00:14** to the earlier six-week agreement. For **Support** at 00:43, follow the 00:38 citation to the success manager’s name. **Restart** clears the current transcript and cards, or retries an interrupted stream.
+Select a **Meeting** and a **Question**, then confirm with the filled button. Each question row also opens its answer directly. Choose **Sales → Show pricing** to compare two quotes, or **Support → 00:43** to find the success manager at 00:38. The source count covers distinct titles on the current card. **Other search matches** holds broader hits grouped by topic and wording.
 
-Choose **Offline replay** for the saved cards, or open `http://127.0.0.1:8735/offline.html` on the static server above. You can also open `demo-dist/offline.html` directly. Both pages use the local styles, scripts and fonts in `assets/` and read the portfolio’s saved colour profile.
+**Next turn** advances once. **Earlier cards** expands one past result at a time. **Restart** clears the meeting. The URL keeps the meeting, turn and selected passage across reloads and mode changes. The streamed page preloads the saved trace for **Offline replay**. If the stream stops, **Retry** keeps the received turns visible until the replacement arrives.
+
+For the saved replay alone, open `http://127.0.0.1:8735/offline.html` on the static server above or open `demo-dist/offline.html` directly. Both pages use the local styles, scripts and fonts in `assets/` and read the portfolio’s saved colour profile.
 
 Serve the entire `demo-dist/` directory at the site root or under `/demos/active-companion/`. The streamed page calls `GET /api/replay_stream?name=<scenario>` on the same origin. Each stream runs a fresh pipeline with the model disabled. Vercel serves the endpoint from `api/replay_stream.py`. The HUD shows the first seven characters of the source commit in `release.json`.
 
@@ -59,7 +61,9 @@ for path in ("/demos/active-companion", "/"):
 uvicorn.run(app, host="127.0.0.1", port=8736)'
 ```
 
-Run `tests/replay_browser.js` and `tests/replay_layout.js` as Playwright callbacks with a Chromium page. They compare the two replays, exercise live cards, check keyboard navigation and retries, and fail on horizontal page overflow or console errors.
+With Playwright 1.62.1 and Chromium available, run `node tests/check_release.cjs`. Set `CHROMIUM_PATH` to use an existing browser executable. The callbacks exercise the built pages, live cards, keyboard controls, offline recovery, citation links and narrow screens.
+
+To verify a deployed copy, pass its base URL with a trailing slash to the same command. The hosted check compares the release commit, streams Pilot and Support, and follows both transcript citations at 1280 and 390 px. The workflow’s **hosted** option runs it against the Vercel replay.
 
 ## How it works
 
