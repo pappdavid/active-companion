@@ -22,10 +22,36 @@ async (page) => {
       const traces = [];
       for (const url of ['http://127.0.0.1:8736/', 'http://127.0.0.1:8735/offline.html']) {
         await page.goto(url);
-        const scenario = page.getByLabel('Choose a conversation');
-        const question = page.getByLabel('Jump to a scripted question');
-        const ready = page.getByRole('status').filter({hasText: 'Ready to replay.'});
+        const scenario = page.getByRole('combobox', {name: 'Meeting'});
+        const question = page.getByRole('combobox', {name: 'Question'});
+        const ready = page.getByRole('status').filter({hasText: /ready to replay/i});
         const restart = page.getByRole('button', {name: 'Restart'});
+        await ready.waitFor();
+        const step = page.getByRole('button', {name: 'Next utterance'});
+        for (let turn = 1; turn <= 9; turn++) {
+          await step.click();
+          check(await page.locator('.utterance').count() === turn, 'Step skipped a turn');
+          const latest = page.locator('#cards');
+          if (turn < 3) {
+            check(await latest.innerText() === '', 'Sales opened with a card');
+            check(await page.locator('#turn p').innerText() === await page.locator('.utterance p').last().innerText(),
+              'Current turn differs from the transcript');
+          }
+          if (turn === 3) {
+            check((await latest.innerText()).includes('Pricing & Terms'), 'Pricing missing at 00:07');
+            for (const [source, price] of [['ACME Corp', '$29/seat'], ['similar accounts', 'forty dollars']]) {
+              const bullet = latest.locator('.bullet').filter({hasText: price});
+              check((await bullet.locator('.source').innerText()).includes(source), 'Price under the wrong source');
+            }
+          }
+        }
+        check((await page.locator('#cards h3').innerText()).includes('Next Steps'), 'Missing final Sales card');
+        check((await page.locator('#status').textContent()) === 'Complete', 'Missing completion status');
+        await page.locator('#history summary').click();
+        check(await page.locator('#earlier .card:visible').count() === 6, 'Earlier evidence missing');
+        await restart.click();
+        check(await page.locator('.card, .utterance').count() === 0, 'Restart left history behind');
+
         const trace = [];
         for (const name of await scenario.locator('option').evaluateAll(options => options.map(o => o.value))) {
           await scenario.selectOption(name);
@@ -53,6 +79,14 @@ async (page) => {
           if (width === 390) {
             check(await page.locator('#cards').evaluate(cards => cards.scrollHeight === cards.clientHeight),
               'Evidence cards require a second vertical scroll on mobile');
+          }
+          if (name === 'pilot_recap') {
+            const recorded = page.locator('.recorded');
+            const kept = await recorded.locator('.dp-entry').first().textContent();
+            const dropped = await recorded.locator('.dp-entry').last().textContent();
+            check(kept.includes('Kept') && kept.includes('six weeks') && kept.includes(title), 'Missing kept citation');
+            check(dropped.includes('Dropped') && dropped.includes('North warehouse') &&
+              dropped.includes('No retrieved source cited'), 'Missing reason for dropping the location');
           }
           await page.getByRole('link', {name: title, exact: true}).first().click();
           check((await page.locator('.utterance:target').innerText()).includes(passage), 'Citation linked to a different passage');

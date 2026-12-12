@@ -255,3 +255,25 @@ def test_next_steps_declares_gap_without_an_explicit_plan():
     card = compose_card('next_steps', [{'title':'Account', 'text':'Current vendor: RivalHQ, contract renews in March; paying $42 per seat.'}], 'What are the next steps? Send a contract by Friday.')
     assert card['bullets'] == []
     assert card['gap']
+
+
+def test_replay_assets_travel_with_both_pages(tmp_path):
+    from companion import config
+    from tools.build_demo import build_demo
+
+    directory = tmp_path / 'demos' / 'active-companion'
+    build_demo(directory, 'abc1234')
+    for page in ['index.html', 'offline.html']:
+        html = (directory / page).read_text()
+        for asset in ['dp-demo.css', 'companion.css', 'companion.js']:
+            assert f'"./assets/{asset}"' in html
+    assets = config.ROOT / 'demo' / 'assets'
+    with TestClient(app) as client:
+        for path in assets.rglob('*'):
+            if path.is_file():
+                relative = path.relative_to(assets)
+                assert (directory / 'assets' / relative).read_bytes() == path.read_bytes()
+                assert client.get(f'/assets/{relative}').content == path.read_bytes()
+        assert client.get('/index.html').content == client.get('/').content
+        assert embedded_trace(client.get('/offline.html').text)['scenarios']
+        assert embedded_trace(client.get('/ui').text) == {'live': True}
