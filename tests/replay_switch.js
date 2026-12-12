@@ -12,13 +12,25 @@ async (page, base = 'http://127.0.0.1:8736/demos/active-companion/') => {
   const toggle = page.locator('#switch');
   const message = page.locator('#switch-message[aria-live="polite"]');
   const cut = route => route.fulfill({contentType: 'text/event-stream', body: 'event: card\ndata: null\n\n'});
+  // Wait for the intercepted request to finish before changing network state or routes.
+  async function pauseRequest(pattern, resume) {
+    let release, done;
+    const hold = new Promise(resolve => { release = resolve; });
+    await page.route(pattern, route => {
+      done = hold.then(() => resume(route));
+      return done;
+    }, {times: 1});
+    return async () => {
+      release();
+      await done;
+    };
+  }
+
   page.on('pageerror', onError);
   try {
     for (const width of widths) {
       await page.setViewportSize({width, height: 800});
-      let release;
-      const hold = new Promise(resolve => { release = resolve; });
-      await page.route(preload, async route => { await hold; await route.abort(); }, {times: 1});
+      const release = await pauseRequest(preload, route => route.abort());
       try {
         await Promise.all([page.waitForRequest(preload), page.goto(sales)]);
         await card.waitFor();
@@ -29,8 +41,11 @@ async (page, base = 'http://127.0.0.1:8736/demos/active-companion/') => {
         check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Warning overflow');
         check(await page.locator('.utterance').count() === 3, 'Lost the active transcript');
       } finally {
-        await page.context().setOffline(false);
-        release();
+        try {
+          await release();
+        } finally {
+          await page.context().setOffline(false);
+        }
       }
 
       // The recovery link must also stay in the document if both requests fail.
@@ -63,9 +78,7 @@ async (page, base = 'http://127.0.0.1:8736/demos/active-companion/') => {
     for (const action of ['Escape', 'Restart', 'Meeting']) {
       await page.goto(saved);
       await card.waitFor();
-      let release;
-      const hold = new Promise(resolve => { release = resolve; });
-      await page.route(stream, async route => { await hold; await route.continue(); }, {times: 1});
+      const release = await pauseRequest(stream, route => route.continue());
       try {
         await Promise.all([page.waitForRequest(stream), toggle.press('Enter')]);
         await message.filter({hasText: 'Loading streamed replay'}).waitFor();
@@ -74,7 +87,7 @@ async (page, base = 'http://127.0.0.1:8736/demos/active-companion/') => {
         if (action === 'Restart') await page.locator('#reset').click();
         if (action === 'Meeting') await page.locator('#scenario').selectOption('pilot_recap');
       } finally {
-        release();
+        await release();
       }
       check(await message.textContent() === '', 'Stale mode announcement after ' + action);
       const expected = action === 'Escape' ? '3 / 9' : action === 'Restart' ? '0 / 9' : '0 / 4';
