@@ -129,6 +129,12 @@ async (page) => {
       await page.reload();
       await liveCard.waitFor();
       check(await liveCard.count() === 1, 'Reloading duplicated a live card');
+      const replayLink = page.getByRole('link', {name: /scripted replay/i});
+      await replayLink.waitFor();
+      if (width === 390) await replayLink.click();
+      else await replayLink.press('Enter');
+      await page.locator('#status').filter({hasText: /ready to replay/i}).waitFor();
+      check(new URL(page.url()).pathname === '/replay', 'Live view did not open the scripted replay');
       results.push({width, questions: traces[0].length});
     }
     check(streams.length > 0 && streams.every(r => r.ok() && r.headers()['content-type'].startsWith('text/event-stream')),
