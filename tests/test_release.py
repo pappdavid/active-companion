@@ -99,7 +99,10 @@ def test_replay_build_captures_cards_with_the_model_disabled(monkeypatch):
     assert len(data['scenarios']) == 5
     sales = next(s for s in data['scenarios'] if s['name'] == 'sales_negotiation')
     assert sales['events'][2]['card']['intent'] == 'pricing'
-    assert {b['source'] for b in sales['events'][3]['card']['bullets']} == {'transcript', 'knowledge'}
+    reply = sales['events'][3]['card']
+    assert {b['source'] for b in reply['bullets']} == {'knowledge'}
+    assert any(b['source'] == 'transcript' and b['text'] == sales['events'][2]['utterance']
+               for b in reply['related'])
     pilot = next(s for s in data['scenarios'] if s['name'] == 'pilot_recap')
     assert pilot['gold'][0]['evidence'] in pilot['events'][-1]['card']['bullets']
     assert all(e['card']['mode'] == 'retrieval' for s in data['scenarios'] for e in s['events'] if e['card'])
@@ -314,3 +317,22 @@ def test_scripted_evidence_groups_related_hits_and_names_missing_answers():
     assert webhook['bullets'][0]['text'].startswith('Webhooks:')
     assert any('Austin' in b['text'] for b in webhook['related'])
     assert samples['sales_negotiation'][-1]['card']['gap'] == 'No agreement on Friday found.'
+
+
+def test_replay_keeps_questions_and_unrelated_remarks_out_of_supporting_sources():
+    from tools.build_demo import demo_data
+
+    samples = {s['name']: s['events'] for s in demo_data('answers')['scenarios']}
+    for meeting, turn, source, subject in [
+        ('support_escalation', 6, 5, 'plan coverage'),
+        ('complex_questions', 10, 6, 'follow-up call'),
+    ]:
+        events = samples[meeting]
+        card = events[turn - 1]['card']
+        assert card['bullets'] == []
+        assert subject in card['gap']
+        assert any(b['source'] == 'transcript' and b['text'] == events[source - 1]['utterance']
+                   for b in card['related'])
+
+    for meeting in ('pilot_recap', 'support_escalation'):
+        assert samples[meeting][-1]['card']['bullets'][0]['source'] == 'transcript'

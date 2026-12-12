@@ -38,10 +38,14 @@ async page => {
       await page.locator('#jump').click();
       check((await page.locator('#cards').innerText()).includes('No price found'), 'Missing support price gap');
       check(!await page.locator('.related .bullet').first().isVisible(), 'Related note shown as direct evidence');
+      await page.locator('#next').click();
+      check(await page.locator('#count').textContent() === '0 sources', 'Question counted as plan coverage');
+      check((await page.locator('#cards .gap').innerText()).includes('plan coverage'), 'Missing coverage gap');
       await prompt.selectOption('9');
       await page.locator('#jump').click();
       await page.locator('#history > summary').click();
       await page.locator('.past > summary').filter({hasText: '00:14'}).click();
+      await page.locator('.past[open] .related summary').click();
       const original = page.locator('.past[open] a.source').first();
       await original.click();
       await page.locator('.utterance:target .return').click();

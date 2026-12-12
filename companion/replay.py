@@ -23,8 +23,12 @@ def group_passages(card):
 
     def supports(bullet):
         text = bullet["text"].lower()
-        if bullet["source"] == "transcript":
-            return True
+        # Keep earlier questions available as context for the reply.
+        if bullet["source"] == "transcript" and "?" in text:
+            return False
+        if intent == "next_steps":
+            topic = r"\b(?:pilot|success manager|contract|quote|sandbox|follow[- ]up|call)\b"
+            return not set(re.findall(topic, question)).isdisjoint(re.findall(topic, text))
         if intent == "pricing":
             if "support" in question:
                 return "support" in text and bool(re.search(r"\$|dollars?|included|free", text))
@@ -51,10 +55,14 @@ def group_passages(card):
     if related:
         card["related"] = related
     if not direct:
-        if intent == "pricing":
+        if intent == "pricing" and "included" in question:
+            card["gap"] = "No earlier source confirms plan coverage."
+        elif intent == "pricing":
             card["gap"] = "No price found in these notes."
         elif intent == "next_steps" and "friday" in question:
             card["gap"] = "No agreement on Friday found."
+        elif intent == "next_steps" and "follow up call" in question:
+            card["gap"] = "No earlier agreement on a follow-up call found."
         else:
             card["gap"] = "No matching passage found."
 
