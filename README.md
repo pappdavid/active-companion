@@ -38,9 +38,28 @@ python tools/build_demo.py
 python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist
 ```
 
-Open `http://127.0.0.1:8735/offline.html` for the offline replay. Choose a fictional scenario, then step through its utterances or select **Jump to a scripted question** to see its card and the preceding conversation. The final **Pilot recap · Meeting memory** question cites the pilot length at 00:14, even after that passage leaves the intent window. The final **Support · Objections & contacts** question cites the success manager at 00:38. Select a transcript citation to jump to the original utterance. Knowledge bullets name their source notes.
+With FastAPI running, open `http://127.0.0.1:8734/`. Choose **Show pricing** to compare the two Sales quotes, or **Next utterance** to step through the meeting. **Earlier cards** holds previous results. Use **Meeting** and **Question** to jump to any of the 15 scripted questions.
 
-With FastAPI running, open `http://127.0.0.1:8734/` to try the built SSE page. The page reads utterances and cards from `GET /api/replay_stream?name=<scenario>` on its own origin. Each stream runs a fresh pipeline with the model disabled. Vercel serves the built page from `demo-dist/` and the scripted stream from `api/replay_stream.py`. `release.json` identifies the source commit.
+For **Pilot recap** at 01:04, follow **Transcript · prospect · 00:14** to the earlier six-week agreement. For **Support** at 00:43, follow the 00:38 citation to the success manager’s name. **Restart** clears the current transcript and cards, or retries an interrupted stream.
+
+Choose **Offline replay** for the saved cards, or open `http://127.0.0.1:8735/offline.html` on the static server above. You can also open `demo-dist/offline.html` directly. Both pages use the local styles, scripts and fonts in `assets/` and read the portfolio’s saved colour profile.
+
+Serve the entire `demo-dist/` directory at the site root or under `/demos/active-companion/`. The streamed page calls `GET /api/replay_stream?name=<scenario>` on the same origin. Each stream runs a fresh pipeline with the model disabled. Vercel serves the endpoint from `api/replay_stream.py`. The HUD shows the first seven characters of the source commit in `release.json`.
+
+### Browser checks
+
+Run the live server on 8734 and the static server on 8735 as above. In a third terminal, serve the built pages at both paths with the replay endpoint.
+
+```bash
+COMPANION_LLM_DISABLE=1 python -c 'from api.replay_stream import app
+from fastapi.staticfiles import StaticFiles
+import uvicorn
+for path in ("/demos/active-companion", "/"):
+    app.mount(path, StaticFiles(directory="demo-dist", html=True))
+uvicorn.run(app, host="127.0.0.1", port=8736)'
+```
+
+Run `tests/replay_browser.js` and `tests/replay_layout.js` as Playwright callbacks with a Chromium page. They compare the two replays, exercise live cards, check keyboard navigation and retries, and fail on horizontal page overflow or console errors.
 
 ## How it works
 
