@@ -51,7 +51,8 @@ async page => {
 
       await page.goto(base);
       await status('Ready');
-      await page.locator('#jump').click();
+      check(await page.locator('#claims li').count() === 2, 'Missing recorded claims');
+      await page.getByRole('button', {name: 'Check pilot length'}).click();
       await page.locator('#switch').click();
       await status('Complete');
       await page.goBack();

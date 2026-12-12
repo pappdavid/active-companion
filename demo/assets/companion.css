@@ -77,7 +77,7 @@
 /* Keep the step target in place when the pending question changes. */
 .controls #actions {
   display: grid;
-  grid-template-columns: 196px 154px;
+  grid-template-columns: 196px minmax(0, 154px);
   gap: var(--sp-2);
 }
 #actions .dp-btn { min-height: 44px; padding: 6px 2px; }
@@ -121,3 +121,8 @@
   .controls .dp-field select { font-size: var(--fs-meta); min-height: 44px; }
   .controls, #replay { gap: 10px; }
 }
+
+#claims { border-top: var(--dp-rule); }
+#claims .dp-trace li { grid-template-columns: 3ch 1fr; padding: 12px 14px; }
+#claims .dp-trace li:last-child { border-bottom: 0; }
+#claims .dp-trace li > span:first-child { color: var(--dp-accent); }

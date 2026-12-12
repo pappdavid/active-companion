@@ -47,6 +47,7 @@ function replay() {
   const notice = byId('notice');
   const title = byId('result-title');
   const scenarios = data.scenarios;
+  const lead = byId('lead').textContent;
   for (const {name} of scenarios) select.add(new Option(labels[name] || name, name));
 
   let saved = data.stream ? null : scenarios;
@@ -121,6 +122,19 @@ function replay() {
       button.onclick = () => move(index + 1, true);
       row.insertCell().append(button);
     });
+    const claims = byId('claims');
+    const recording = events.find(e => e.recorded_model)?.recorded_model;
+    claims.hidden = !!position || !recording;
+    if (!claims.hidden) {
+      const list = claims.querySelector('ol');
+      list.replaceChildren();
+      for (const bullet of [...recording.kept, ...recording.dropped]) {
+        const row = element('li', '');
+        row.append(element('span', '', String(list.childElementCount + 1).padStart(2, '0')),
+          element('span', '', bullet.text));
+        list.append(row);
+      }
+    }
     if (!pending) pending = events.findIndex((e, i) => i >= position && e.question) + 1;
     question.value = pending || '';
     question.disabled = question.options.length === 1;
@@ -133,9 +147,14 @@ function replay() {
     jump.hidden = restart || (!chosen && !!position);
     jump.disabled = !chosen;
     const topic = chosen?.topic || topics[chosen?.intent];
-    jump.textContent = topic === 'Pilot length' ? 'Check pilot length'
-      : topic === 'RivalHQ' ? 'Show RivalHQ' : topic ? 'Show ' + topic.toLowerCase() : 'Show question';
+    const shortActions = {
+      'Pilot length': 'Check pilot length', 'RivalHQ': 'Show RivalHQ',
+      'Success manager': 'Show manager', 'Security contact': 'Show contact',
+      'Enterprise price': 'Show price',
+    };
+    jump.textContent = shortActions[topic] || (topic ? 'Show ' + topic.toLowerCase() : 'Show question');
     next.disabled = position >= events.length;
+    next.hidden = finished;
     next.classList.toggle('dp-primary', !chosen && !next.disabled);
     reset.classList.toggle('dp-primary', restart);
     reset.hidden = !position || (finished && !!chosen);
@@ -161,7 +180,7 @@ function replay() {
     } else if (stream) signal(status, 'info', 'Receiving turns…');
     else if (position === received) signal(status, 'ok', 'Complete');
     else if (!position) signal(status, 'ok', 'Ready to replay');
-    else if (card) signal(status, card.bullets.length ? 'ok' : 'warn', topics[card.intent]);
+    else if (card) signal(status, card.bullets.length ? 'ok' : 'warn', card.bullets.length ? topics[card.intent] : 'No direct match');
     else signal(status, 'info', 'No match this turn');
 
     table.hidden = !!position || question.disabled;
@@ -249,7 +268,8 @@ function replay() {
 
   function focusFragment() {
     const target = byId(location.hash.slice(1));
-    if (!target || (!target.matches('.utterance, a.source'))) return;
+    if (!target || !target.matches('.utterance, a.source')) return;
+    if (target.contains(document.activeElement) && document.activeElement.matches('.return')) return;
     // Chromium can resolve the initial fragment before its streamed row exists.
     if (!target.matches(':target')) {
       const url = new URL(location.href);
@@ -345,6 +365,8 @@ function replay() {
     stream = null;
     failure = '';
     meeting = name;
+    byId('lead').textContent = name === 'pilot_recap'
+      ? 'Which claim in the recorded answer can you verify in this fictional meeting?' : lead;
     offline = savedMode;
     requested = target;
     events = offline ? saved.find(s => s.name === meeting).events : [];
