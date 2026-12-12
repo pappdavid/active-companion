@@ -128,6 +128,7 @@ function liveSession() {
   byId('replay').hidden = true;
   byId('lead').textContent = 'Send a meeting turn to POST /api/utterance to see matching notes and earlier remarks.';
   byId('delivery').textContent = 'Live session · FastAPI / SSE';
+  byId('switch').hidden = false;
   byId('switch').href = './replay';
   byId('switch').textContent = '[scripted replay]';
   heading.textContent = 'Evidence cards';

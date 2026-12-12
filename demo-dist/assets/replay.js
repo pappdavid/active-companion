@@ -60,7 +60,7 @@ function replay() {
   // Keep the saved trace in memory so switching modes needs no second navigation.
   async function preload() {
     try {
-      const response = await fetch('./offline.html');
+      const response = await fetch('./offline.html', {cache: 'no-store'});
       if (!response.ok) return;
       const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
       const trace = JSON.parse(doc.getElementById('trace-data').textContent);
@@ -80,8 +80,8 @@ function replay() {
     byId('runtime').textContent = offline ? 'Browser' : 'Python';
     byId('delivery').textContent = offline ? 'Offline replay' : 'Streamed replay';
     changeMode.textContent = offline ? '[streamed replay]' : '[offline replay]';
-    changeMode.hidden = localFile || !saved;
-    fallback.hidden = !saved;
+    changeMode.hidden = localFile;
+    fallback.hidden = localFile;
     const url = new URL(offline ? './index.html' : './offline.html', location.href);
     url.search = location.search;
     url.hash = location.hash;
@@ -90,15 +90,14 @@ function replay() {
 
   function remember(clearHash = false, origin = null) {
     const url = new URL(location.href);
-    const state = {meeting, turn: requested || position};
-    if (!localFile) {
-      url.searchParams.set('meeting', meeting);
-      url.searchParams.set('turn', state.turn);
-      if (clearHash) url.searchParams.delete('from');
-      if (origin) url.searchParams.set('from', origin);
+    url.searchParams.set('meeting', meeting);
+    url.searchParams.set('turn', requested || position);
+    if (clearHash) {
+      url.searchParams.delete('from');
+      url.hash = '';
     }
-    if (clearHash) url.hash = '';
-    history.replaceState(state, '', url);
+    if (origin) url.searchParams.set('from', origin);
+    history.replaceState(null, '', url);
     delivery();
   }
 
@@ -279,8 +278,7 @@ function replay() {
       history.replaceState(history.state, '', url.href.split('#')[0]);
       location.replace(url.href);
     }
-    const origin = byId(localFile ? target.querySelector('.return')?.hash.slice(1)
-      : new URL(location.href).searchParams.get('from'));
+    const origin = byId(new URL(location.href).searchParams.get('from'));
     const link = target.matches('a.source') ? target
       : origin?.matches('a.source') && origin.hash === location.hash ? origin
         : [...document.querySelectorAll('a.source')].find(a => a.hash === location.hash);
@@ -304,7 +302,9 @@ function replay() {
       const row = events[Number(passage[1]) - 1];
       if (row) {
         const source = 'Transcript · ' + row.speaker + ' · ' + clock(row.start);
-        requested = events.findIndex(e => e.card?.bullets.some(b => b.title === source)) + 1;
+        const mentions = b => b.title === source;
+        requested = events.findIndex(e => e.card?.bullets.some(mentions)) + 1;
+        if (!requested) requested = events.findIndex(e => e.card?.related?.some(mentions)) + 1;
       }
     }
     const target = Math.min(requested, events.length);
@@ -384,10 +384,10 @@ function replay() {
   function restore() {
     const params = new URL(location.href).searchParams;
     const cited = location.hash.slice(1).split('-utterance-')[0];
-    const query = localFile ? history.state?.meeting ?? meeting : params.get('meeting');
+    const query = params.get('meeting');
     const name = scenarios.find(s => s.name === query || labels[s.name]?.toLowerCase() === query)?.name
       || scenarios.find(s => s.name === cited)?.name || 'pilot_recap';
-    const raw = localFile ? history.state?.turn ?? position : params.get('turn');
+    const raw = params.get('turn');
     const target = Number.isSafeInteger(Number(raw)) && Number(raw) > 0 ? Number(raw) : 0;
     const savedMode = location.pathname.endsWith('/offline.html');
     if (name !== meeting || offline !== savedMode || target !== (requested || position)) {
@@ -401,15 +401,18 @@ function replay() {
   }
 
   function switchMode(event) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    // Without a cached trace the link can still open the saved document directly.
+    if (!saved || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (!saved) return;
     history.pushState(null, '', changeMode.href);
     restore();
     select.focus();
   }
   changeMode.onclick = fallback.onclick = switchMode;
-  retry.onclick = () => connect(true);
+  retry.onclick = () => {
+    if (!saved) preload();
+    connect(true);
+  };
   question.onchange = () => {
     pending = Number(question.value);
     actions();
@@ -420,7 +423,7 @@ function replay() {
   select.onchange = () => {
     const url = new URL(location.href);
     url.hash = '';
-    if (!localFile) url.searchParams.delete('from');
+    url.searchParams.delete('from');
     history.replaceState(null, '', url);
     load(select.value, 0, offline);
   };
