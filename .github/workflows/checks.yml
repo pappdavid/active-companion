@@ -2,6 +2,12 @@ name: Provider-free regression checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      hosted:
+        description: Check the hosted replay against this revision
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -11,6 +17,8 @@ jobs:
       COMPANION_LLM_DISABLE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
@@ -19,3 +27,25 @@ jobs:
       - name: Match every gold moment and required transcript citation
         run: python tools/eval.py --require-all
       - run: python tools/build_demo.py
+      - name: Install Playwright for the runner's Chrome
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.62.1
+          echo "CHROMIUM_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - name: Exercise both built replays in Chromium
+        run: |
+          python -m uvicorn companion.server:app --host 127.0.0.1 --port 8734 &
+          python -m http.server 8735 --bind 127.0.0.1 --directory demo-dist &
+          python -c 'from api.replay_stream import app
+          from fastapi.staticfiles import StaticFiles
+          import uvicorn
+          for path in ("/demos/active-companion", "/"):
+              app.mount(path, StaticFiles(directory="demo-dist", html=True))
+          uvicorn.run(app, host="127.0.0.1", port=8736)' &
+          trap 'kill $(jobs -p)' EXIT
+          for port in 8734 8735 8736; do
+            curl -fsS --retry 8 --retry-connrefused "http://127.0.0.1:$port/" -o /dev/null
+          done
+          node tests/check_release.cjs
+      - name: Check the deployed release and transcript links
+        if: inputs.hosted
+        run: node tests/check_release.cjs https://active-companion-replay.vercel.app/
