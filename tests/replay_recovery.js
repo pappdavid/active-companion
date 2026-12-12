@@ -7,6 +7,12 @@ async page => {
   const select = page.locator('#scenario');
   const prompt = page.locator('#question');
   const errors = [];
+  async function holdEnter(id) {
+    await page.locator(id).focus();
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+  }
   const onError = error => errors.push(error.message);
   page.on('pageerror', onError);
   const stream = '**/api/replay_stream?*';
@@ -24,6 +30,11 @@ async page => {
         check(await page.evaluate(() => scrollY === 0), 'Stepping scrolled the page');
       }
       await page.locator('#reset').click();
+      await holdEnter('#next');
+      check(await page.locator('.utterance').count() === 1, 'Held Enter advanced twice');
+      await holdEnter('#reset');
+      check(await page.locator('.utterance').count() === 0, 'Held Enter played a question after Restart');
+      check(await page.locator('#jump:focus').count() === 1, 'Restart lost the first question');
       await prompt.press('ArrowDown');
       await prompt.press('ArrowDown');
       check(await prompt.inputValue() === '9' && await page.locator('#question:focus').count(),
@@ -32,6 +43,10 @@ async page => {
       await prompt.press('Tab');
       await page.keyboard.press('Enter');
       await status('Complete');
+      await page.goto(sales + '&turn=8');
+      await page.locator('#progress').filter({hasText: '8 / 9 turns'}).waitFor();
+      await holdEnter('#next');
+      check(await page.locator('.utterance').count() === 9, 'Held Enter restarted the finished meeting');
 
       await select.selectOption('support_escalation');
       await status('Ready');

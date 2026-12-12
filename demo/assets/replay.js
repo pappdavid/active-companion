@@ -471,7 +471,8 @@ function replay() {
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && switching) cancelSwitch();
-    if (event.key === 'Enter' && event.repeat && event.target.matches('#switch, #fallback')) {
+    // A turn can move focus from Next to Restart or from Restart to a question.
+    if (event.key === 'Enter' && event.repeat && event.target.matches('#meeting button, #switch, #fallback')) {
       event.preventDefault();
     }
   });
