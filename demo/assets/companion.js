@@ -71,11 +71,15 @@ function recordedResponse(response) {
   return section;
 }
 
-function evidenceCard(card, recording) {
+function evidenceCard(card, event) {
   const article = element('article', 'card');
   const head = element('header', 'dp-entry');
-  head.append(element('div', 'meta', clock(card.at) + ' · ' + (card.mode === 'llm' ? 'LLM' : 'Retrieval')),
-    element('h3', '', card.title), element('p', 'trigger', '“' + card.trigger_excerpt + '”'));
+  const mode = card.mode === 'llm' ? 'LLM' : 'Retrieval';
+  const at = event ? event.speaker + ' · ' + clock(event.start) : '';
+  head.append(element('h3', '', card.title));
+  if (event) head.append(element('div', 'meta', at));
+  head.append(element('p', 'trigger', '“' + card.trigger_excerpt + '”'),
+    element('div', 'mode', mode + ' · ' + clock(card.at)));
   article.append(head);
   for (const bullet of card.bullets) {
     const row = element('div', 'dp-entry bullet');
@@ -87,7 +91,7 @@ function evidenceCard(card, recording) {
     article.append(row);
   }
   if (card.gap) article.append(element('p', 'dp-entry gap', card.gap));
-  if (recording) article.append(recordedResponse(recording));
+  if (event?.recorded_model) article.append(recordedResponse(event.recorded_model));
   return article;
 }
 
@@ -111,15 +115,15 @@ function liveSession() {
 }
 
 const labels = {
-  pilot_recap: 'Pilot recap · Meeting memory',
-  sales_negotiation: 'Sales · Pricing & next steps',
-  support_escalation: 'Support · Objections & contacts',
-  technical_discussion: 'Technical · API & integrations',
-  complex_questions: 'Complex questions · Retrieval fallback',
+  pilot_recap: 'Pilot recap',
+  sales_negotiation: 'Sales',
+  support_escalation: 'Support',
+  technical_discussion: 'Technical',
+  complex_questions: 'Complex questions',
 };
 const topics = {
   pricing: 'Pricing', competitor: 'Competitors', contact_lookup: 'Contacts',
-  technical_detail: 'Technical details', objection: 'Objections', next_steps: 'Next steps',
+  technical_detail: 'API details', objection: 'Objections', next_steps: 'Next steps',
 };
 
 function replay() {
@@ -146,6 +150,9 @@ function replay() {
   const reset = byId('reset');
   const jump = byId('jump');
   const status = byId('status');
+  const earlier = byId('earlier');
+  const historyPanel = byId('history');
+  const turn = byId('turn');
   let stream;
   let events = [];
   let position = 0;
@@ -157,7 +164,7 @@ function replay() {
   select.value = 'sales_negotiation';
 
   function showQuestions() {
-    const prompt = new Option('Choose a question…', '');
+    const prompt = new Option('Jump to a question…', '');
     prompt.disabled = true;
     question.replaceChildren(prompt);
     const body = table.tBodies[0];
@@ -165,7 +172,7 @@ function replay() {
     events.forEach((event, index) => {
       if (!event.question) return;
       const time = clock(event.start);
-      question.add(new Option(time + ' · ' + event.utterance, index + 1));
+      question.add(new Option(time + ' · ' + topics[event.intent] + ' — ' + event.utterance, index + 1));
       const row = body.insertRow();
       row.insertCell().textContent = time;
       const button = element('button', '');
@@ -185,31 +192,54 @@ function replay() {
     upcoming = events.findIndex((event, i) => i >= position && event.question);
     jump.hidden = upcoming < 0;
     jump.disabled = upcoming < 0;
-    if (upcoming >= 0) jump.textContent = 'Show ' + topics[events[upcoming].intent].toLowerCase();
+    if (upcoming >= 0) {
+      const topic = topics[events[upcoming].intent];
+      jump.textContent = 'Show ' + (topic.startsWith('API') ? topic : topic.toLowerCase());
+    }
     next.disabled = position >= events.length;
+    next.hidden = next.disabled;
+    byId('actions').hidden = next.hidden && jump.hidden;
     reset.disabled = !!stream;
     reset.hidden = !position && (!!events.length || !!stream);
     next.classList.toggle('dp-primary', jump.hidden && !next.disabled);
     reset.classList.toggle('dp-primary', next.disabled && !stream);
     byId('progress').textContent = events.length ? position + ' / ' + events.length + ' turns' : '';
-    table.hidden = !!cards.childElementCount || question.disabled;
-    heading.textContent = cards.childElementCount ? 'Evidence cards' : 'Scripted questions';
-    const total = cards.childElementCount || question.options.length - 1;
-    count.textContent = total ? total + (cards.childElementCount ? ' retrieved' : ' available') : '';
+    table.hidden = !!position || question.disabled;
+    turn.hidden = !current || !!current.card;
+    if (!turn.hidden) {
+      turn.replaceChildren(element('div', 'meta', current.speaker + ' · ' + clock(current.start)),
+        element('p', '', current.utterance));
+    }
+    const cardCount = cards.childElementCount + earlier.childElementCount;
+    if (cardCount) {
+      heading.textContent = 'Evidence cards';
+      count.textContent = cardCount + ' retrieved';
+    } else if (position) {
+      heading.textContent = 'Current turn';
+      count.textContent = 'No evidence yet';
+    } else {
+      heading.textContent = 'Scripted questions';
+      count.textContent = question.disabled ? '' : (question.options.length - 1) + ' available';
+    }
     document.querySelector('.conversation').hidden = !position;
     if (stream) signal(status, 'info', 'Receiving conversation…');
-    else if (finished) signal(status, 'ok', 'Conversation complete');
+    else if (finished) signal(status, 'ok', 'Complete');
     else if (!position) signal(status, 'ok', 'Ready to replay');
-    else if (current.card) signal(status, 'ok', topics[current.intent] + ' detected');
-    else signal(status, 'info', 'No card for this turn');
+    else if (current.card) signal(status, 'ok', topics[current.intent]);
+    else signal(status, 'info', 'Listening');
   }
 
   function clearReplay() {
-    if (location.hash.includes('-utterance-')) history.replaceState(null, '', location.href.split('#')[0]);
+    if (location.hash.includes('-utterance-') || location.hash === '#result-title') {
+      history.replaceState(null, '', location.href.split('#')[0]);
+    }
     position = 0;
     transcriptSources.clear();
     transcript.replaceChildren();
     cards.replaceChildren();
+    earlier.replaceChildren();
+    historyPanel.open = false;
+    historyPanel.hidden = true;
     empty.hidden = true;
   }
 
@@ -224,7 +254,14 @@ function replay() {
       element('span', 'signal', topics[event.intent] || 'No intent'));
     row.append(head, element('p', '', event.utterance));
     transcript.append(row);
-    if (event.card) cards.prepend(evidenceCard(event.card, event.recorded_model));
+    if (event.card) {
+      if (cards.firstElementChild) {
+        earlier.prepend(cards.firstElementChild);
+        historyPanel.hidden = false;
+        historyPanel.open = false;
+      }
+      cards.append(evidenceCard(event.card, event));
+    }
     transcriptSources.set(JSON.stringify(['Transcript · ' + label, event.utterance]), row.id);
   }
 
@@ -232,10 +269,9 @@ function replay() {
     clearReplay();
     while (position < target) advance();
     update();
-    heading.focus({preventScroll: true});
-    if (matchMedia('(max-width: 999px)').matches) {
-      byId('results').scrollIntoView({block: 'start'});
-    }
+    byId('result-title').focus({preventScroll: true});
+    const stacked = matchMedia('(max-width: 999px)').matches;
+    byId('result-title').scrollIntoView({block: stacked ? 'start' : 'nearest'});
   }
 
   function chooseScenario() {
@@ -257,7 +293,13 @@ function replay() {
 
     function receive(event) {
       if (stream !== connection) return;
-      const frame = JSON.parse(event.data);
+      let frame;
+      try {
+        frame = JSON.parse(event.data);
+      } catch {
+        finish(true);
+        return;
+      }
       events.push(frame);
       if (frame.question) showQuestions();
       empty.hidden = true;
@@ -284,12 +326,19 @@ function replay() {
     connection.onerror = () => finish(true);
   }
 
-  cards.addEventListener('click', event => {
+  byId('results').addEventListener('click', event => {
     const link = event.target.closest('a');
     if (!link) return;
+    const row = byId(link.hash.slice(1));
+    document.querySelector('.return')?.remove();
+    const back = element('a', 'return', '[back to evidence]');
+    back.href = '#result-title';
+    row.append(back);
     requestAnimationFrame(() => {
-      const row = document.querySelector('.utterance:target');
-      row?.scrollIntoView({block: 'center'});
+      if (matchMedia('(min-width: 1000px)').matches) {
+        byId('results').scrollIntoView({block: 'start'});
+      }
+      row.scrollIntoView({block: 'nearest'});
     });
   });
   question.onchange = () => goTo(Number(question.value));
@@ -300,7 +349,11 @@ function replay() {
     if (next.disabled) reset.focus();
   };
   reset.onclick = () => {
-    if (!events.length) return chooseScenario();
+    if (!events.length) {
+      select.focus();
+      chooseScenario();
+      return;
+    }
     clearReplay();
     update();
     jump.focus();

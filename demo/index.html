@@ -49,16 +49,16 @@
       <div class="dp-body dp-grid workbench">
         <section class="dp-stack controls" aria-labelledby="name">
           <h1 class="dp-title" id="name">Active Companion</h1>
-          <p class="dp-lead"><span class="dp-prompt" aria-hidden="true">&gt; </span><span id="lead">Trace a fictional meeting question to the notes and remarks behind it.</span></p>
+          <p class="dp-lead"><span class="dp-prompt" aria-hidden="true">&gt; </span><span id="lead">Pick a question to find notes and quotes from a fictional meeting.</span></p>
           <div class="dp-stack" id="replay">
             <label class="dp-field">Meeting
-              <select id="scenario" aria-label="Choose a conversation"></select>
+              <select id="scenario"></select>
             </label>
             <label class="dp-field">Question
-              <select id="question" aria-label="Jump to a scripted question" disabled></select>
+              <select id="question" disabled></select>
             </label>
-            <div class="dp-actions">
-              <button class="dp-btn dp-primary" id="jump" disabled>First question</button>
+            <div class="dp-actions" id="actions">
+              <button class="dp-btn dp-primary" id="jump" disabled>Show question</button>
               <button class="dp-btn" id="next" disabled>Next utterance</button>
             </div>
           </div>
@@ -74,8 +74,8 @@
         </section>
 
         <section class="dp-panel dp-result results" id="results" aria-labelledby="heading">
-          <div class="dp-cap dp-row">
-            <h2 id="heading" tabindex="-1">Scripted questions</h2>
+          <div class="dp-cap dp-row" id="result-title" tabindex="-1">
+            <h2 id="heading">Scripted questions</h2>
             <span id="count" class="dp-muted"></span>
           </div>
           <div id="empty" class="dp-entry dp-muted" hidden></div>
@@ -83,7 +83,12 @@
             <thead><tr><th scope="col">Time</th><th scope="col">Question</th></tr></thead>
             <tbody></tbody>
           </table>
+          <div id="turn" class="dp-entry" aria-live="polite" hidden></div>
           <div id="cards" aria-live="polite"></div>
+          <details id="history" hidden>
+            <summary class="dp-cap">Earlier cards</summary>
+            <div id="earlier"></div>
+          </details>
         </section>
 
         <section class="conversation" aria-labelledby="lines" hidden>

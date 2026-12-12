@@ -42,8 +42,12 @@
 .results button strong span { font-size: var(--fs-micro); font-weight: var(--w-reg); }
 .results button strong { display: flex; justify-content: space-between; font-size: 15px; color: var(--dp-accent); margin-bottom: var(--sp-1); }
 .results button:hover strong { text-decoration: underline; text-underline-offset: 4px; }
-.results .trigger { color: var(--dp-text-dim); font-size: var(--fs-micro); }
-.results .card + .card { border-top: var(--dp-rule); }
+.results .trigger { color: var(--dp-text); font-size: var(--fs-meta); }
+.results .mode { margin-top: var(--sp-2); color: var(--dp-text-dim); font-size: var(--fs-micro); }
+.results details, .results .card + .card { border-top: var(--dp-rule); }
+.utterance:not(:target) .return { display: none; }
+.utterance .return { display: inline-block; font-size: var(--fs-micro); margin-top: var(--sp-2); }
+.results #result-title:focus { outline-offset: -2px; }
 .results .source { display: block; font-size: var(--fs-micro); color: var(--dp-accent-muted); margin-bottom: var(--sp-1); }
 .results .recorded h4 { margin: 0; font-size: var(--fs-meta); }
 .results .recorded .dp-status { margin-bottom: var(--sp-1); }
