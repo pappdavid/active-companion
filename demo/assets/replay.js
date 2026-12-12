@@ -143,7 +143,7 @@ function replay() {
   function actions() {
     const finished = !stream && !failure && position === events.length;
     const chosen = events[pending - 1];
-    const restart = finished && !chosen;
+    const restart = !chosen && !!position && (finished || (!!failure && position === events.length));
     jump.hidden = restart || (!chosen && !!position);
     jump.disabled = !chosen;
     const topic = chosen?.topic || topics[chosen?.intent];
@@ -154,7 +154,8 @@ function replay() {
     };
     jump.textContent = shortActions[topic] || (topic ? 'Show ' + topic.toLowerCase() : 'Show question');
     next.disabled = position >= events.length;
-    next.hidden = finished;
+    next.hidden = finished || (!!failure && next.disabled);
+    byId('actions').hidden = !!failure && !events.length;
     next.classList.toggle('dp-primary', !chosen && !next.disabled);
     reset.classList.toggle('dp-primary', restart);
     reset.hidden = !position || (finished && !!chosen);
@@ -174,7 +175,9 @@ function replay() {
     notice.hidden = !failure;
     if (failure) {
       signal(status, received ? 'warn' : 'err', failure);
-      byId('problem').textContent = stream ? 'Retrying the stream…' : failure + '.';
+      byId('problem').textContent = stream ? 'Retrying the stream…'
+        : received ? 'Partial replay. The stream stopped early.' : failure + '.';
+      byId('problem').classList.toggle('partial', !!received);
       retry.textContent = received ? 'Retry' : 'Restart';
       retry.disabled = !!stream;
     } else if (stream) signal(status, 'info', 'Receiving turns…');

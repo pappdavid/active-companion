@@ -97,6 +97,7 @@
 #context { width: 100%; justify-content: space-between; font-size: var(--fs-micro); }
 #notice { border-block: var(--dp-rule); }
 #problem { margin-bottom: var(--sp-2); color: var(--err); }
+#problem.partial { color: var(--warn); }
 .to-transcript { padding-inline: 14px; font-size: var(--fs-micro); }
 .past summary { cursor: pointer; font-size: var(--fs-micro); padding: 0 12px; }
 .past summary > span {
