@@ -277,3 +277,24 @@ def test_replay_assets_travel_with_both_pages(tmp_path):
         assert client.get('/index.html').content == client.get('/').content
         assert embedded_trace(client.get('/offline.html').text)['scenarios']
         assert embedded_trace(client.get('/ui').text) == {'live': True}
+
+
+def test_long_turns_keep_the_text_and_reject_large_bodies_without_echo(monkeypatch):
+    from companion import server
+    from companion.pipeline import CompanionPipeline
+
+    monkeypatch.setattr(server, '_pipe', CompanionPipeline(llm=None, use_embeddings=False))
+    monkeypatch.setattr(server, '_state', {'cards': [], 'latest': None})
+    monkeypatch.setattr(server, '_t', [0.0])
+    monkeypatch.setattr(server, '_cards_changed', asyncio.Condition())
+    monkeypatch.setattr(server, '_ingest_lock', asyncio.Lock())
+    with TestClient(app) as client:
+        for size, code in [(4001, 422), (1048576, 413)]:
+            response = client.post('/api/utterance', json={'text': 'x' * size})
+            assert response.status_code == code
+            assert len(response.content) < 200
+        assert client.get('/api/state').json()['cards'] == []
+        text = 'What is the price per seat for ' + 'x' * 3900 + '?'
+        card = client.post('/api/utterance', json={'text': text}).json()['card']
+        assert card['trigger_text'] == text
+        assert card['trigger_excerpt'] == text[-220:]

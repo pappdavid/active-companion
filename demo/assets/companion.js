@@ -78,8 +78,17 @@ function evidenceCard(card, event) {
   const at = event ? event.speaker + ' · ' + clock(event.start) : '';
   head.append(element('h3', '', card.title));
   if (event) head.append(element('div', 'meta', at));
-  head.append(element('p', 'trigger', '“' + card.trigger_excerpt + '”'),
-    element('div', 'mode', mode + ' · ' + clock(card.at)));
+  const text = event?.utterance || card.trigger_text || card.trigger_excerpt;
+  const chars = Array.from(text);
+  const excerpt = chars.length > 220
+    ? chars.slice(0, 100).join('') + ' … ' + chars.slice(-100).join('') : text;
+  head.append(element('p', 'trigger', '“' + excerpt + '”'));
+  if (text !== excerpt) {
+    const full = element('details', 'full-turn');
+    full.append(element('summary', 'dp-cap', 'Read full turn'), element('p', '', text));
+    head.append(full);
+  }
+  head.append(element('div', 'mode', mode + ' · ' + clock(card.at)));
   article.append(head);
   for (const bullet of card.bullets) {
     const row = element('div', 'dp-entry bullet');

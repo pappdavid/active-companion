@@ -3,8 +3,9 @@ import asyncio
 import json
 from typing import Annotated
 
-from fastapi import FastAPI, Header
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sse_starlette.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,7 +15,32 @@ from companion.pipeline import CompanionPipeline
 from companion.replay import render_demo, stream_data
 from companion.replay_api import router, scripted_events
 
+# Leave room for escaped Unicode in a 4,000-character turn.
+MAX_BODY_BYTES = 64 * 1024
+
+
+class LimitUtteranceBody:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http' or scope['method'] != 'POST':
+            return await self.app(scope, receive, send)
+        remaining = MAX_BODY_BYTES
+
+        async def limited_receive():
+            nonlocal remaining
+            message = await receive()
+            remaining -= len(message.get('body', b''))
+            if remaining < 0:
+                raise HTTPException(413, 'Meeting turn exceeds 64 KiB.')
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
 app = FastAPI(title="Active Companion")
+app.add_middleware(LimitUtteranceBody)
 app.include_router(router)
 app.get("/api/replay/{name}/events")(scripted_events)
 
@@ -23,6 +49,11 @@ _t = [0.0]   # synthetic meeting clock; each utterance advances it
 _state = {"cards": [], "latest": None}
 _cards_changed = asyncio.Condition()
 _ingest_lock = asyncio.Lock()
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, error):
+    return JSONResponse(status_code=422, content={'detail': error.errors()[0]['msg']})
 
 
 class Utterance(BaseModel):
@@ -54,6 +85,8 @@ async def utterance(payload: Utterance):
             [{"speaker": payload.speaker, "text": text, "start": start, "end": end}])
         card = _pipe.cards[-1] if len(_pipe.cards) > before else None
         if card is not None:
+            if card['trigger_excerpt'] != text:
+                card['trigger_text'] = text
             async with _cards_changed:
                 _state["cards"].append(card)
                 _state["latest"] = card
