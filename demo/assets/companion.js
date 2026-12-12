@@ -1,0 +1,298 @@
+'use strict';
+const tabs = [...document.querySelectorAll('.dp-tab')];
+document.querySelector('.dp-nav').addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const delta = {j: 1, k: -1, ArrowRight: 1, ArrowLeft: -1}[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  tabs[(tabs.indexOf(event.target) + delta + tabs.length) % tabs.length].focus();
+});
+
+// Only the two gutters receive points. The shell stays opaque.
+function drawGutters() {
+  const field = document.querySelector('.dp-gutters');
+  const width = document.documentElement.clientWidth;
+  const margin = (width - document.querySelector('.dp-shell').offsetWidth) / 2;
+  if (margin < 10) return;
+  const ctx = field.getContext('2d');
+  if (!ctx) return;
+  field.width = width;
+  field.height = Math.min(innerHeight, 1000);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--dp-accent');
+  let seed = 41;
+  const samplePoint = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < margin * 8; i++) {
+    const x = samplePoint() * margin;
+    const y = i % 9 ? .5 + (samplePoint() + samplePoint() - 1) * .075 : samplePoint() * .52;
+    ctx.globalAlpha = (1 - x / margin) * (.08 + samplePoint() * .4);
+    ctx.fillRect(i % 2 ? x : width - x, y * field.height, 1.5, 1.5);
+  }
+}
+drawGutters();
+addEventListener('resize', drawGutters);
+
+const byId = id => document.getElementById(id);
+const data = JSON.parse(byId('trace-data').textContent);
+const cards = byId('cards');
+const transcript = byId('transcript');
+const empty = byId('empty');
+const heading = byId('heading');
+const count = byId('count');
+const transcriptSources = new Map();
+
+function element(tag, cls, text = '') {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+}
+
+function clock(seconds) {
+  return [Math.floor(seconds / 60), Math.floor(seconds % 60)]
+    .map(n => String(n).padStart(2, '0')).join(':');
+}
+
+function signal(node, state, message) {
+  node.className = 'dp-status dp-' + state;
+  node.replaceChildren(element('span', 'dp-dot'), message);
+}
+
+function recordedResponse(response) {
+  const section = element('section', 'recorded');
+  section.append(element('h4', 'dp-cap', 'Recorded model response'));
+  for (const bullet of [...response.kept, ...response.dropped]) {
+    const row = element('div', 'dp-entry');
+    const label = element('span', '');
+    signal(label, bullet.title ? 'ok' : 'warn', bullet.title ? 'Kept' : 'Dropped');
+    row.append(label, element('p', '', bullet.text),
+      element('span', 'dp-muted', bullet.title || bullet.reason));
+    section.append(row);
+  }
+  return section;
+}
+
+function evidenceCard(card, recording) {
+  const article = element('article', 'card');
+  const head = element('header', 'dp-entry');
+  head.append(element('div', 'meta', clock(card.at) + ' · ' + (card.mode === 'llm' ? 'LLM' : 'Retrieval')),
+    element('h3', '', card.title), element('p', 'trigger', '“' + card.trigger_excerpt + '”'));
+  article.append(head);
+  for (const bullet of card.bullets) {
+    const row = element('div', 'dp-entry bullet');
+    const target = transcriptSources.get(JSON.stringify([bullet.title, bullet.text]));
+    const title = bullet.source === 'knowledge' ? 'Knowledge · ' + bullet.title : bullet.title;
+    const citation = element(target ? 'a' : 'span', 'source ' + bullet.source, title);
+    if (target) citation.href = '#' + target;
+    row.append(citation, element('p', '', bullet.text));
+    article.append(row);
+  }
+  if (card.gap) article.append(element('p', 'dp-entry gap', card.gap));
+  if (recording) article.append(recordedResponse(recording));
+  return article;
+}
+
+function liveSession() {
+  byId('replay').hidden = true;
+  byId('lead').textContent = 'Send a meeting turn to POST /api/utterance to see matching notes and earlier remarks.';
+  byId('delivery').textContent = 'Live session · FastAPI / SSE';
+  byId('switch').href = './replay';
+  byId('switch').textContent = '[scripted replay]';
+  heading.textContent = 'Evidence cards';
+  empty.hidden = false;
+  empty.textContent = 'Waiting for a question or objection.';
+  const stream = new EventSource('./events');
+  stream.onopen = () => signal(byId('status'), 'ok', 'Listening');
+  stream.onerror = () => signal(byId('status'), 'warn', 'Reconnecting');
+  stream.addEventListener('card', event => {
+    empty.hidden = true;
+    cards.prepend(evidenceCard(JSON.parse(event.data)));
+    count.textContent = cards.childElementCount + ' received';
+  });
+}
+
+const labels = {
+  pilot_recap: 'Pilot recap · Meeting memory',
+  sales_negotiation: 'Sales · Pricing & next steps',
+  support_escalation: 'Support · Objections & contacts',
+  technical_discussion: 'Technical · API & integrations',
+  complex_questions: 'Complex questions · Retrieval fallback',
+};
+const topics = {
+  pricing: 'Pricing', competitor: 'Competitors', contact_lookup: 'Contacts',
+  technical_detail: 'Technical details', objection: 'Objections', next_steps: 'Next steps',
+};
+
+function replay() {
+  if (data.stream && location.protocol === 'file:') {
+    location.replace('./offline.html');
+    return;
+  }
+  if (/^[0-9a-f]{7,40}$/.test(data.build)) {
+    byId('build').textContent = data.build.slice(0, 7);
+    byId('revision').hidden = false;
+  }
+  byId('delivery').textContent = data.stream ? 'FastAPI · SSE replay' : 'Offline replay · Saved cards';
+  if (!data.stream) {
+    byId('runtime').textContent = 'Browser';
+    byId('switch').href = './index.html';
+    byId('switch').textContent = '[streamed replay]';
+    byId('switch').hidden = location.protocol === 'file:';
+  }
+
+  const select = byId('scenario');
+  const question = byId('question');
+  const table = byId('questions');
+  const next = byId('next');
+  const reset = byId('reset');
+  const jump = byId('jump');
+  const status = byId('status');
+  let stream;
+  let events = [];
+  let position = 0;
+  let upcoming;
+
+  for (const scenario of data.scenarios) {
+    select.add(new Option(labels[scenario.name] || scenario.name, scenario.name));
+  }
+  select.value = 'sales_negotiation';
+
+  function showQuestions() {
+    const prompt = new Option('Choose a question…', '');
+    prompt.disabled = true;
+    question.replaceChildren(prompt);
+    const body = table.tBodies[0];
+    body.replaceChildren();
+    events.forEach((event, index) => {
+      if (!event.question) return;
+      const time = clock(event.start);
+      question.add(new Option(time + ' · ' + event.utterance, index + 1));
+      const row = body.insertRow();
+      row.insertCell().textContent = time;
+      const button = element('button', '');
+      button.append(element('strong', '', topics[event.intent]), event.utterance);
+      button.onclick = () => goTo(index + 1);
+      row.insertCell().append(button);
+    });
+    question.disabled = question.options.length === 1;
+  }
+
+  function update() {
+    const current = events[position - 1];
+    const finished = !stream && events.length > 0 && position === events.length;
+    question.value = current?.question ? position : '';
+    upcoming = events.findIndex((event, i) => i >= position && event.question);
+    jump.hidden = upcoming < 0;
+    jump.disabled = upcoming < 0;
+    jump.textContent = position ? 'Next question' : 'First question';
+    next.disabled = position >= events.length;
+    reset.disabled = !!stream;
+    next.classList.toggle('dp-primary', jump.hidden && !next.disabled);
+    reset.classList.toggle('dp-primary', next.disabled && !stream);
+    byId('progress').textContent = events.length ? position + ' / ' + events.length + ' turns' : '';
+    table.hidden = !!cards.childElementCount || question.disabled;
+    heading.textContent = cards.childElementCount ? 'Evidence cards' : 'Scripted questions';
+    const total = cards.childElementCount || question.options.length - 1;
+    count.textContent = total ? total + (cards.childElementCount ? ' retrieved' : ' available') : '';
+    document.querySelector('.conversation').hidden = !position;
+    if (stream) signal(status, 'info', 'Receiving conversation…');
+    else if (finished) signal(status, 'ok', 'Conversation complete');
+    else if (!position) signal(status, 'ok', 'Ready to replay');
+    else if (current.card) signal(status, 'ok', topics[current.intent] + ' detected');
+    else signal(status, 'info', 'No card for this turn');
+  }
+
+  function clearReplay() {
+    if (location.hash.includes('-utterance-')) history.replaceState(null, '', location.href.split('#')[0]);
+    position = 0;
+    transcriptSources.clear();
+    transcript.replaceChildren();
+    cards.replaceChildren();
+    empty.hidden = true;
+  }
+
+  function advance() {
+    const event = events[position++];
+    const label = event.speaker + ' · ' + clock(event.start);
+    const row = element('article', 'utterance');
+    row.id = select.value + '-utterance-' + position;
+    row.tabIndex = -1;
+    const head = element('header', '');
+    head.append(element('span', '', clock(event.start)), element('b', '', event.speaker),
+      element('span', 'signal', topics[event.intent] || 'No intent'));
+    row.append(head, element('p', '', event.utterance));
+    transcript.append(row);
+    if (event.card) cards.prepend(evidenceCard(event.card, event.recorded_model));
+    transcriptSources.set(JSON.stringify(['Transcript · ' + label, event.utterance]), row.id);
+  }
+
+  function goTo(target) {
+    clearReplay();
+    while (position < target) advance();
+    update();
+    heading.focus();
+  }
+
+  function chooseScenario() {
+    stream?.close();
+    clearReplay();
+    events = data.scenarios[select.selectedIndex].events;
+    if (!data.stream) {
+      showQuestions();
+      update();
+      return;
+    }
+    events.length = 0;
+    const connection = new EventSource('/api/replay_stream?name=' + encodeURIComponent(select.value));
+    stream = connection;
+    showQuestions();
+    update();
+    empty.hidden = false;
+    empty.textContent = 'Loading questions from the transcript…';
+
+    function receive(event) {
+      if (stream !== connection) return;
+      const frame = JSON.parse(event.data);
+      events.push(frame);
+      if (frame.question) showQuestions();
+      empty.hidden = true;
+      update();
+    }
+    function finish(failed) {
+      if (stream !== connection) return;
+      connection.close();
+      stream = null;
+      if (failed) {
+        clearReplay();
+        events.length = 0;
+      }
+      showQuestions();
+      update();
+      empty.hidden = events.length > 0;
+      if (empty.hidden) return;
+      signal(status, failed ? 'err' : 'warn', failed ? 'Stream interrupted' : 'No turns received');
+      empty.textContent = 'Select Restart to try again or open the offline replay.';
+    }
+    connection.addEventListener('utterance', receive);
+    connection.addEventListener('card', receive);
+    connection.addEventListener('done', () => finish(false));
+    connection.onerror = () => finish(true);
+  }
+
+  question.onchange = () => goTo(Number(question.value));
+  jump.onclick = () => goTo(upcoming + 1);
+  next.onclick = () => {
+    advance();
+    update();
+    if (next.disabled) reset.focus();
+  };
+  reset.onclick = () => {
+    if (!events.length) return chooseScenario();
+    clearReplay();
+    update();
+  };
+  select.onchange = chooseScenario;
+  chooseScenario();
+}
+
+if (data.live) liveSession();
+else replay();

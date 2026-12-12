@@ -1,5 +1,6 @@
 """Build hosted SSE and offline scripted replay pages."""
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ def demo_data(build: str) -> dict:
 
 def build_demo(out: Path, build: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(config.ROOT / 'demo' / 'assets', out / 'assets', dirs_exist_ok=True)
     (out / 'index.html').write_text(render_demo(stream_data(build)))
     (out / 'offline.html').write_text(render_demo(demo_data(build)))
     (out / 'release.json').write_text(json.dumps({'commit': build, 'mode': 'scripted-sse-replay', 'inference': False}))
