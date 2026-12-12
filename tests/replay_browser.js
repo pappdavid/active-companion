@@ -21,13 +21,13 @@ async (page) => {
       await page.setViewportSize({width, height: 900});
       const traces = [];
       for (const url of ['http://127.0.0.1:8736/', 'http://127.0.0.1:8735/offline.html']) {
-        await page.goto(url);
+        await page.goto(url + '?meeting=sales_negotiation');
         const scenario = page.getByRole('combobox', {name: 'Meeting'});
         const question = page.getByRole('combobox', {name: 'Question'});
         const ready = page.getByRole('status').filter({hasText: /ready to replay/i});
         const restart = page.getByRole('button', {name: 'Restart'});
         await ready.waitFor();
-        const step = page.getByRole('button', {name: 'Next utterance'});
+        const step = page.getByRole('button', {name: 'Next turn'});
         for (let turn = 1; turn <= 9; turn++) {
           await step.click();
           check(await page.locator('.utterance').count() === turn, 'Step skipped a turn');
@@ -47,19 +47,30 @@ async (page) => {
         }
         check((await page.locator('#cards h3').innerText()).includes('Next Steps'), 'Missing final Sales card');
         check((await page.locator('#status').textContent()) === 'Complete', 'Missing completion status');
-        await page.locator('#history summary').click();
-        check(await page.locator('#earlier .card:visible').count() === 6, 'Earlier evidence missing');
+        check(await page.locator('#count').textContent() === '0 sources', 'Empty card counted history');
+        check((await page.locator('#cards').innerText()).includes('No agreement on Friday'), 'Missing agreement gap');
+        await page.locator('#history > summary').click();
+        check(await page.locator('#earlier .past').count() === 6, 'Earlier evidence missing');
+        check(await page.locator('#earlier .card:visible').count() === 0, 'History opened every card');
+        await page.locator('.past > summary').first().click();
+        await page.locator('.past > summary').nth(1).click();
+        check(await page.locator('#earlier .card:visible').count() === 1, 'Expected one expanded card');
         await restart.click();
         check(await page.locator('.card, .utterance').count() === 0, 'Restart left history behind');
 
         const trace = [];
         for (const name of await scenario.locator('option').evaluateAll(options => options.map(o => o.value))) {
+          if (await scenario.inputValue() === name && !(await ready.isVisible())) await restart.click();
           await scenario.selectOption(name);
           await ready.waitFor();
-          check(await question.locator('option').first().isDisabled(), 'The picker prompt can clear a question without moving the replay');
+          check(await question.locator('option').first().evaluate(option => option.disabled), 'The picker prompt can clear a question without moving the replay');
           const questions = await question.locator('option').evaluateAll(options => options.slice(1).map(o => Number(o.value)));
+          await question.press('Home');
+          await question.press('ArrowUp');
+          check(Number(await question.inputValue()) === questions[0], 'Prompt replaced the first question');
           for (const position of questions) {
             await question.selectOption(String(position));
+            await page.locator('#jump').click();
             const utterances = page.locator('#transcript .utterance');
             const card = page.locator('#cards .card').first();
             check(await utterances.count() === position, 'Question jump landed on a different utterance');
@@ -73,9 +84,11 @@ async (page) => {
           ['pilot_recap', 'Transcript · prospect · 00:14', 'six weeks'],
           ['support_escalation', 'Transcript · support rep · 00:38', 'Priya Patel'],
         ]) {
+          if (await scenario.inputValue() === name && !(await ready.isVisible())) await restart.click();
           await scenario.selectOption(name);
           await ready.waitFor();
           await question.selectOption({index: await question.locator('option').count() - 1});
+          await page.locator('#jump').click();
           if (width === 390) {
             check(await page.locator('#cards').evaluate(cards => cards.scrollHeight === cards.clientHeight),
               'Evidence cards require a second vertical scroll on mobile');
@@ -100,13 +113,18 @@ async (page) => {
 
       const live = 'http://127.0.0.1:8734';
       await page.goto(live + '/ui');
-      const longWord = 'Z'.repeat(800) + Date.now();
+      const longWord = 'Z'.repeat(3954) + Date.now();
       const submitted = await page.request.post(live + '/api/utterance', {
         data: {text: 'What is the price per seat for ' + longWord + '?'},
       });
       check(submitted.ok(), 'The live page could not accept an utterance');
       const liveCard = page.locator('#cards .card').filter({hasText: longWord.slice(-64)});
       await liveCard.waitFor();
+      const quote = await liveCard.locator('.trigger').innerText();
+      check(quote.includes('price per seat') && quote.includes('…') && quote.includes(longWord.slice(-64)),
+        'Long turn omitted the beginning, ellipsis or end');
+      await liveCard.locator('summary').click();
+      check((await liveCard.locator('.full-turn p').innerText()).includes(longWord), 'Full turn clipped');
       check(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth), 'Live evidence overflowed horizontally');
       await page.reload();
       await liveCard.waitFor();

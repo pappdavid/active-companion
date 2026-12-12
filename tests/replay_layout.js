@@ -38,14 +38,14 @@ async page => {
       await page.locator('#scenario').selectOption('pilot_recap');
       await ready();
       await page.locator('#questions button').press('Enter');
-      await page.locator('#cards a').press('Enter');
+      await page.locator('.recorded a').press('Enter');
       await page.locator('.utterance:target:focus').waitFor();
       await fits('Pilot citation');
       await page.locator('.utterance:target .return').press('Enter');
-      check(await page.locator('#result-title:focus').count() === 1, 'Return missed evidence');
+      await page.locator('.recorded a:focus').waitFor();
       await page.locator('#switch').click();
-      await ready();
-      check(page.url() === base + 'offline.html', 'Offline link left the demo path');
+      await page.locator('#status').filter({hasText: 'Complete'}).waitFor();
+      check(page.url().startsWith(base + 'offline.html?meeting=pilot_recap&turn=4'), 'Offline lost Pilot');
       await fits('Offline');
     }
 
@@ -58,7 +58,7 @@ async page => {
       await route.fulfill({contentType: 'text/event-stream', body: 'event: done\ndata: {}\n\n'});
     }, {times: 1});
     try {
-      await page.goto(base);
+      await page.goto(base + '?meeting=sales');
       await page.locator('#status').filter({hasText: 'Receiving'}).waitFor();
       await fits('Loading');
       await page.locator('#scenario').selectOption('pilot_recap');
@@ -71,12 +71,16 @@ async page => {
 
     // A stream with no turns and a malformed frame exercise the two retry states.
     for (const [body, state] of [['event: done\ndata: {}\n\n', 'No turns received'],
-      ['event: card\ndata: invalid\n\n', 'Stream interrupted']]) {
+      ['event: card\ndata: invalid\n\n', 'Stream interrupted'],
+      ...[null, {}, {speaker: 'A', start: 0, utterance: '?', question: true, intent: 'unknown',
+        card: {intent: 'unknown'}}].map(value =>
+        ['event: ' + (value?.card ? 'card' : 'utterance') + '\ndata: ' + JSON.stringify(value) +
+          '\n\nevent: done\ndata: {}\n\n', 'Stream interrupted'])]) {
       await page.route(stream, route => route.fulfill({contentType: 'text/event-stream', body}), {times: 1});
-      await page.goto(base);
+      await page.goto(base + '?meeting=sales');
       await page.locator('#status').filter({hasText: state}).waitFor();
       await fits(state);
-      await page.locator('#reset').click();
+      await page.locator('#retry').click();
       await ready();
       check(await page.locator('#questions button').count() === 3, 'Retry failed to restore Sales');
       await fits('Retry');

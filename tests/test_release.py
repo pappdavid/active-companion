@@ -265,7 +265,7 @@ def test_replay_assets_travel_with_both_pages(tmp_path):
     build_demo(directory, 'abc1234')
     for page in ['index.html', 'offline.html']:
         html = (directory / page).read_text()
-        for asset in ['dp-demo.css', 'companion.css', 'companion.js']:
+        for asset in ['dp-demo.css', 'companion.css', 'companion.js', 'replay.js']:
             assert f'"./assets/{asset}"' in html
     assets = config.ROOT / 'demo' / 'assets'
     with TestClient(app) as client:
