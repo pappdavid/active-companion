@@ -1,8 +1,32 @@
-# Active Companion
+<h1 align="center">Active Companion</h1>
 
-A transcript-driven meeting assistant by David Papp. It detects useful moments in a sliding conversation window and produces evidence cards from knowledge notes and earlier utterances. Each utterance is indexed with its speaker and start time for future moments. Complex questions can use an optional local model. If the model fails, the retrieval card stays.
+<p align="center">Python · FastAPI · TF-IDF</p>
+<p align="center">
+  <a href="https://github.com/pappdavid/active-companion/actions/workflows/checks.yml"><img src="https://github.com/pappdavid/active-companion/actions/workflows/checks.yml/badge.svg?branch=master" alt="Build and test status"></a>
+</p>
 
-[Browser replay](#browser-replay) · [Portfolio](https://davidpapp.dev) · MIT-licensed, see [LICENSE](LICENSE).
+**[Open live demo ↗](https://active-companion-replay.vercel.app/offline.html?meeting=pilot_recap&turn=4)** · [Local setup](#try-it-locally) · [Retrieval](#how-it-works) · [Evaluation](#scenario-evaluation) · [Portfolio](https://davidpapp.dev/)
+
+A meeting assistant that brings earlier remarks and knowledge notes back into view when a question comes up. Each transcript citation takes you to the speaker and timestamp.
+
+## Six weeks. Which warehouse?
+
+At **01:04** the prospect asks about the pilot. The agreement was made 50 seconds ago, outside the 30-second window used to detect questions. Search can still retrieve the earlier turn.
+
+> Our agreed pilot length is six weeks, with one warehouse taking part.
+>
+> — Prospect, [00:14](https://active-companion-replay.vercel.app/offline.html?meeting=pilot_recap&turn=4)
+
+| Recorded answer | Citation check |
+| --- | --- |
+| The agreed pilot length is six weeks. | **Kept** · Cites the prospect at 00:14 |
+| The pilot will run in the North warehouse. | **Dropped** · No retrieved source cited |
+
+[![Pilot recap showing the evidence card and the two recorded claims](docs/pilot.png)](https://active-companion-replay.vercel.app/offline.html?meeting=pilot_recap&turn=4)
+
+The replay uses fictional meetings and a saved model response. The filter checks whether a citation names a retrieved source. A person still needs to check whether the source supports the claim. Follow **prospect · 00:14** to do that yourself.
+
+The local server can use a model for complex questions. If the endpoint fails, the evidence card remains available.
 
 ## Try it locally
 
@@ -67,14 +91,7 @@ To verify a deployed copy, pass its base URL with a trailing slash to the same c
 
 ## How it works
 
-```text
-supplied transcript / optional WAV transcription
-  → 30-second sliding window
-  → heuristic intent classification
-  → local TF-IDF retrieval over knowledge and earlier utterances
-  → evidence cards
-  → optional local-model escalation, with retrieval fallback
-```
+The server accepts transcript text or transcribes a WAV file. Heuristics classify the last 30 seconds of dialogue. When a question triggers a search, TF-IDF ranks knowledge notes and earlier turns for the evidence card.
 
 | Path | Responsibility |
 | --- | --- |
@@ -99,3 +116,7 @@ The final Pilot recap card shows a **Recorded model response**. The replay runs 
 ## Scenario evaluation
 
 CI requires all **17 expected moments across five scenarios**, including the exact transcript passages cited in Pilot recap and Support. Run `COMPANION_LLM_DISABLE=1 python tools/eval.py --require-all` to evaluate the scenarios locally.
+
+## License
+
+[MIT](LICENSE) · David Papp
